@@ -228,8 +228,7 @@
   import { Toast } from 'buefy/dist/components/toast'
   import { Howl } from 'howler'
 
-  const electron = require('electron')
-  const { remote } = require('electron')
+  const remote = require('@electron/remote')
   const PS = require('ps-node')
   // const path = require('path')
   // const ioHook = require('iohook')
@@ -379,7 +378,7 @@
       pomodoroPlaceholder () {
         const pomodoroPlaceholder = this.$store.getters.pomodoroTitle
         // console.log('PTITLE', pomodoroPlaceholder)
-        if (String.trim(pomodoroPlaceholder) === '') {
+        if (String(pomodoroPlaceholder).trim() === '') {
           return 'Type what this pomodoro is for'
         }
 
@@ -832,7 +831,7 @@
 
           await Misc.sleepAsync(1)
           // const displays = await self.getDisplayCount()
-          const displays = electron.screen.getAllDisplays()
+          const displays = remote.screen.getAllDisplays()
           const displayCount = displays.length
           // console.log('DISPLAYS', displays)
           // const displays = 0;

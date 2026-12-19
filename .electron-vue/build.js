@@ -2,133 +2,83 @@
 
 process.env.NODE_ENV = 'production'
 process.env.LIVE = 'false'
-// LIVE will be null when pacakged by electron packager
+// LIVE will be null when packaged by electron packager
 
-const { say } = require('cfonts')
 const chalk = require('chalk')
-const del = require('del')
-const { spawn } = require('child_process')
+const fs = require('fs')
+const path = require('path')
 const webpack = require('webpack')
-const Multispinner = require('multispinner')
-
 
 const mainConfig = require('./webpack.main.config')
 const rendererConfig = require('./webpack.renderer.config')
-const webConfig = require('./webpack.web.config')
 
 const doneLog = chalk.bgGreen.white(' DONE ') + ' '
 const errorLog = chalk.bgRed.white(' ERROR ') + ' '
 const okayLog = chalk.bgBlue.white(' OKAY ') + ' '
 const isCI = process.env.CI || false
 
+const rootDir = path.resolve(__dirname, '..')
+
 if (process.env.BUILD_TARGET === 'clean') clean()
-else if (process.env.BUILD_TARGET === 'web') web()
 else build()
 
 function clean () {
-  del.sync(['build/*', '!build/icons', '!build/icons/icon.*'])
+  for (const file of fs.readdirSync(path.join(rootDir, 'build'))) {
+    if (file === 'icons') continue
+    fs.rmSync(path.join(rootDir, 'build', file), { recursive: true, force: true })
+  }
   console.log(`\n${doneLog}\n`)
   process.exit()
 }
 
-function build () {
+async function build () {
   greeting()
 
-  del.sync(['dist/electron/*', '!.gitkeep'])
-
-  const tasks = ['main', 'renderer']
-  const m = new Multispinner(tasks, {
-    preText: 'building',
-    postText: 'process'
-  })
+  fs.rmSync(path.join(rootDir, 'dist/electron'), { recursive: true, force: true })
+  fs.mkdirSync(path.join(rootDir, 'dist/electron'), { recursive: true })
+  fs.writeFileSync(path.join(rootDir, 'dist/electron/.gitkeep'), '')
 
   let results = ''
 
-  m.on('success', () => {
-    process.stdout.write('\x1B[2J\x1B[0f')
-    console.log(`\n\n${results}`)
-    console.log(`${okayLog}take it away ${chalk.yellow('`electron-builder`')}\n`)
-    process.exit()
-  })
-
-  pack(mainConfig).then(result => {
-    results += result + '\n\n'
-    m.success('main')
-  }).catch(err => {
-    m.error('main')
-    console.log(`\n  ${errorLog}failed to build main process`)
+  try {
+    results += await pack('main', mainConfig) + '\n\n'
+    results += await pack('renderer', rendererConfig) + '\n\n'
+  } catch (err) {
+    console.log(`\n  ${errorLog}failed to build the application`)
     console.error(`\n${err}\n`)
     process.exit(1)
-  })
+  }
 
-  pack(rendererConfig).then(result => {
-    results += result + '\n\n'
-    m.success('renderer')
-  }).catch(err => {
-    m.error('renderer')
-    console.log(`\n  ${errorLog}failed to build renderer process`)
-    console.error(`\n${err}\n`)
-    process.exit(1)
-  })
+  console.log(`\n\n${results}`)
+  console.log(`${okayLog}take it away ${chalk.yellow('`electron-builder`')}\n`)
+  process.exit()
 }
 
-function pack (config) {
+function pack (name, config) {
   return new Promise((resolve, reject) => {
     config.mode = 'production'
     webpack(config, (err, stats) => {
-      if (err) reject(err.stack || err)
-      else if (stats.hasErrors()) {
-        let err = ''
+      if (err) return reject(err.stack || err)
 
-        stats.toString({
-          chunks: false,
-          colors: true
-        })
-        .split(/\r?\n/)
-        .forEach(line => {
-          err += `    ${line}\n`
-        })
-
-        reject(err)
-      } else {
-        resolve(stats.toString({
-          chunks: false,
-          colors: true
-        }))
+      if (stats.hasErrors()) {
+        return reject(stats.toString({ chunks: false, colors: true }))
       }
+
+      resolve(stats.toString({ chunks: false, colors: true }))
     })
-  })
-}
-
-function web () {
-  del.sync(['dist/web/*', '!.gitkeep'])
-  webConfig.mode = 'production'
-  webpack(webConfig, (err, stats) => {
-    if (err || stats.hasErrors()) console.log(err)
-
-    console.log(stats.toString({
-      chunks: false,
-      colors: true
-    }))
-
-    process.exit()
+  }).then(result => {
+    console.log(`${doneLog}${name} process built`)
+    return result
+  }).catch(err => {
+    console.log(`\n  ${errorLog}${name} process failed`)
+    throw err
   })
 }
 
 function greeting () {
-  const cols = process.stdout.columns
-  let text = ''
-
-  if (cols > 85) text = 'lets-build'
-  else if (cols > 60) text = 'lets-|build'
-  else text = false
-
-  if (text && !isCI) {
-    say(text, {
-      colors: ['yellow'],
-      font: 'simple3d',
-      space: false
-    })
-  } else console.log(chalk.yellow.bold('\n  lets-build'))
-  console.log()
+  if (isCI) {
+    console.log(chalk.yellow.bold('\n  lets-build'))
+  } else {
+    console.log(chalk.yellow.bold('\n  lets-build\n'))
+  }
 }

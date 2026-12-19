@@ -10,31 +10,46 @@
 
 ![Screenshot from 2022-05-11 23-36-57](https://user-images.githubusercontent.com/11241733/167890463-5919ea74-ca64-46e3-8b92-43e0bf96416d.png)
 
-Built and tested on node v11.10.0
+Built and tested on node v26.15.1 (see `.nvmrc`).
 
 #### Build Setup
 
 ``` bash
-# install dependencies
+# install dependencies (node >= 26)
 npm install
 
 # serve with hot reload at localhost:9080
 npm run dev
 
 # build electron application for production for current operating system
-npm run package
+npm run build
 
 # build electron application for production for linux and windows
 npm run package-all
 
-# run unit & end-to-end tests
+# run lint + unit tests
 npm test
 
+# run the end to end / render smoke tests (needs a display, or xvfb)
+npm run e2e
 
 # lint all JS/Vue component files in `src/`
 npm run lint
-
 ```
+
+#### Toolchain
+
+| tool | version | notes |
+| --- | --- | --- |
+| node | 26.15.1 | `engines.node` is `>=26.0.0` |
+| electron | 45.x | renderer still runs with `nodeIntegration` (the app scans processes from the renderer) and uses `@electron/remote` |
+| webpack | 5.x | webpack 4 can no longer hash modules on node 17+ (OpenSSL 3 removed `md4`) |
+| babel | 7.x | `babel.config.js` targets the Electron 45 runtimes (node 24 / chrome 156) |
+| vue | 2.6.14 | pinned together with buefy / bulma / sass so the compiled stylesheet is unchanged |
+
+The UI dependency versions (vue, buefy, bulma, sass, fortawesome, codemirror, moment)
+are pinned to the versions from the previous lockfile on purpose: upgrading them changes
+the compiled CSS and therefore the look of the application.
 
 ---
 
