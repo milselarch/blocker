@@ -73,7 +73,7 @@
     "codemirror": "5.63.3",
     "howler": "2.2.3",
     "instascan": "1.0.0",
-    "moment": "2.29.1",
+    "moment": "2.31.0",
     "neat-csv": "2.1.0",
     "parent-process-pid": "1.0.2",
     "pify": "3.0.0",
@@ -85,8 +85,7 @@
     "vue-electron": "1.0.6",
     "vue-router": "3.5.3",
     "vuex": "3.6.2",
-    "vuex-electron": "1.0.3",
-    "vuex-persistedstate": "2.7.1"
+    "vuex-electron": "1.0.3"
   },
   "devDependencies": {
     "@babel/core": "7.29.20",
@@ -120,5 +119,11 @@
     "webpack-cli": "5.1.4",
     "webpack-dev-server": "5.2.7",
     "webpack-hot-middleware": "2.26.1"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2",
+    "serialize-javascript": "^7.1.5",
+    "websocket-driver": "^0.8.3",
+    "tmp": "^0.2.7"
   }
 }
