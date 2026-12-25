@@ -220,7 +220,8 @@ application. See `overrides` in `package.json` for the patched transitive dev de
 | no window appears (headless / CI) | `xvfb-run -a npm run dev` runs it without a visible window — use `npm run e2e` for automated verification |
 | `error while loading shared libraries: libnss3.so` / `libgbm.so.1` / `libasound.so.2` | install the Chromium runtime libraries listed in [Requirements](#requirements) |
 | `Downloading Electron binary...` on the first run | expected; Electron fetches its binary lazily. Pre-fetch with `node node_modules/electron/install.js` |
-| blank window | run in dev mode and check the DevTools console; the renderer relies on `nodeIntegration` + the `src/main/preload.js` shim |
+| blank window | run in dev mode and check the DevTools console; the renderer relies on `nodeIntegration` + the `src/main/preload.js` shim (see the `preload ... absolute path` row below) |
+| `preload script must have absolute path` in the console (blank window) | webpack is inlining `__dirname` into a *source*-relative value, so `preload: path.join(__dirname, 'preload.js')` stays relative, the preload never runs, `require('electron').remote` is undefined and the app renders nothing. Keep `node: { __dirname: false, __filename: false }` in `.electron-vue/webpack.*.config.js` |
 | dev server fails to start | port `9080` is already in use — stop the other process |
 | `npm run build` fails while making the AppImage | the AppImage step downloads its own tooling (`7za`/`appimage`); on unusual systems (e.g. musl/Alpine, missing `fuse`) it can fail — `npm run build:dir` still produces the runnable unpacked app |
 | `npm run build` on Linux never finishes / tries to build a snap | snap is not enabled here (`build.linux.target` is `["AppImage"]`); if you add `"snap"` yourself, install `snapcraft` first |

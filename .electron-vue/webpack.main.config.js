@@ -35,8 +35,11 @@ let mainConfig = {
     ]
   },
   node: {
-    __dirname: !isProduction,
-    __filename: !isProduction
+    // keep `__dirname`/`__filename` as the *runtime* values of the emitted bundle.
+    // (`true` would inline the source-relative dirname - e.g. "src/main" - which makes
+    //  the BrowserWindow preload path relative and Electron silently refuses to load it.)
+    __dirname: false,
+    __filename: false
   },
   output: {
     filename: '[name].js',
