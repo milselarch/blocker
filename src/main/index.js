@@ -1,10 +1,10 @@
 'use strict'
 
 import { app, BrowserWindow } from 'electron'
-const NativeImage = require('electron').nativeImage
-const path = require('path')
+import { initialize as initializeRemote, enable as enableRemote } from '@electron/remote/main'
+import path from 'path'
+
 const DEBUG = false
-// import '../renderer/store'
 
 /**
  * Set `__static` path to static files in production
@@ -14,14 +14,15 @@ global.__static = path.join(__dirname, 'static').replace(/\\/g, '\\\\')
 global.ARGV = process.argv
 
 const iconPath = path.resolve(__static, 'images/icon-border.png')
-const iconImage = NativeImage.createFromPath(iconPath)
+
+/**
+ * `@electron/remote` restores the `remote` module that the renderer code was
+ * written against. It has to be initialised in the main process before any
+ * renderer requires it, and enabled per `webContents` once a window exists.
+ */
+initializeRemote()
 
 let mainWindow
-const winURL = process.env.NODE_ENV === 'development'
-  ? `http://localhost:9080`
-  : `file://${__dirname}/index.html`
-
-console.log('DIRNAME', iconPath, iconImage)
 
 function createWindow () {
   /**
@@ -31,19 +32,24 @@ function createWindow () {
     height: 600,
     useContentSize: true,
     width: 1000,
-    icon: iconPath
+    icon: iconPath,
+    webPreferences: {
+      // the renderer scans processes, reads/writes the window state and talks
+      // to native node modules directly, so it needs the full node API
+      nodeIntegration: true,
+      contextIsolation: false,
+      sandbox: false,
+      preload: path.join(__dirname, 'preload.js')
+    }
   })
 
-  setTimeout(() => {
-    if (DEBUG) {
-      // mainWindow.webContents.openDevTools({mode: 'detach'})
+  enableRemote(mainWindow.webContents)
 
-      // Open dev tools initially when in development mode
-      if (process.env.NODE_ENV === 'development') {
-        mainWindow.webContents.once('dom-ready', () => {
-          return mainWindow.webContents.openDevTools()
-        })
-      }
+  setTimeout(() => {
+    if (DEBUG && process.env.NODE_ENV === 'development') {
+      mainWindow.webContents.once('dom-ready', () => {
+        return mainWindow.webContents.openDevTools()
+      })
     }
   }, 1000)
 
@@ -60,7 +66,11 @@ function createWindow () {
     }
   })
 
-  mainWindow.loadURL(winURL)
+  if (process.env.NODE_ENV === 'development') {
+    mainWindow.loadURL('http://localhost:9080')
+  } else {
+    mainWindow.loadFile(path.join(__dirname, 'index.html'))
+  }
 
   mainWindow.on('closed', () => {
     mainWindow = null

@@ -6,9 +6,11 @@ const OS = require('os')
 // const electron = require('electron')
 
 const platform = OS.platform()
+const remote = require('@electron/remote')
+
 const BLOCKED_PIDS = [
-  require('electron').remote.getCurrentWebContents().getOSProcessId(),
-  require('electron').remote.process.pid
+  remote.getCurrentWebContents().getOSProcessId(),
+  remote.process.pid
 ]
 
 console.log(`BLOCKED_PIDS ${BLOCKED_PIDS}`)
