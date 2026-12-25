@@ -1,6 +1,7 @@
 # desktop blocker
 
-> Desktop productivity app with features like pomodoro timer + application bans and / or time limits. Made using electron-vue.
+> Desktop productivity app with a pomodoro timer plus application bans and / or time limits.
+> Built with Electron + Vue 2 (electron-vue).
 
 ![Screenshot from 2022-05-11 23-37-34](https://user-images.githubusercontent.com/11241733/167890422-a2a6def4-1701-4e04-a381-7a3a0281aa67.png)
 
@@ -10,46 +11,220 @@
 
 ![Screenshot from 2022-05-11 23-36-57](https://user-images.githubusercontent.com/11241733/167890463-5919ea74-ca64-46e3-8b92-43e0bf96416d.png)
 
-Built and tested on node v26.15.1 (see `.nvmrc`).
+Features: pomodoro timer with configurable durations / breaks, block lists for
+applications, time-of-day access rules, remote (QR code) allowances, daily allowances and
+multi-monitor auto-close.
 
-#### Build Setup
+This is a **desktop application**, not a browser extension — there is no "load unpacked"
+step. You either run it against the webpack dev server (`npm run dev`) or as a packaged
+binary (`npm run build`). Both ways are described below.
 
-``` bash
-# install dependencies (node >= 26)
-npm install
+---
 
-# serve with hot reload at localhost:9080
-npm run dev
+## TL;DR
 
-# build electron application for production for current operating system
-npm run build
+| I want to… | do this |
+| --- | --- |
+| run the app while developing (hot reload, DevTools) | `npm run dev` — an Electron window opens against the dev server on <http://localhost:9080> |
+| run the production app | `npm run build`, then launch the artifact: `./build/linux-unpacked/blocker` (Linux), the `.AppImage`, `build/mac/blockerator.app` / `.dmg` (macOS), or the installed `blockerator` (Windows) |
+| just get a runnable production build quickly | `npm run build:dir` → `./build/linux-unpacked/blocker` |
+| run the tests | `npm test` (lint + unit), `npm run e2e` (renders the built app; needs a display) |
 
-# build electron application for production for linux and windows
-npm run package-all
+## Requirements
 
-# run lint + unit tests
-npm test
+| | |
+| --- | --- |
+| Node.js | **26.x** — tested with `26.15.1` (see `.nvmrc` / `engines`) |
+| npm | >= 11 |
+| Display | a desktop session (X11 / Wayland). Headless machines can use `xvfb-run` |
 
-# run the end to end / render smoke tests (needs a display, or xvfb)
-npm run e2e
+Electron needs the usual Chromium runtime libraries on Linux. Most desktop distros already
+have them; on a bare Debian/Ubuntu box or CI image:
 
-# lint all JS/Vue component files in `src/`
-npm run lint
+```bash
+sudo apt-get install -y \
+  libnss3 libgtk-3-0 libgbm1 libasound2t64 libatk1.0-0 libatk-bridge2.0-0 \
+  libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+  libpango-1.0-0 libcairo2 libx11-xcb1
+# Ubuntu < 24.04: use libasound2 instead of libasound2t64
+# headless CI: add xvfb
 ```
 
-#### Toolchain
+## Install
+
+```bash
+nvm use          # reads .nvmrc -> Node 26.15.1
+npm ci           # install from the committed lockfile (or: npm install)
+```
+
+There are no native modules, so installation is portable. Electron's binary is downloaded
+during install (or lazily on first run — `Downloading Electron binary...` is expected then;
+`node node_modules/electron/install.js` pre-fetches it).
+
+---
+
+## Run the app in development — `npm run dev`
+
+```bash
+npm run dev
+```
+
+This starts three things:
+
+1. a **webpack dev server** for the renderer on <http://localhost:9080> (with hot reload),
+2. webpack in **watch mode** for the main process (`dist/electron/main.js`),
+3. **Electron**, pointed at the dev server.
+
+What you should see: an Electron window titled *blocker* with the tabs
+**Programs / Rules / Settings**, plus a detached DevTools window (dev builds open it
+automatically via `src/main/index.dev.js`).
+
+- Renderer changes hot-reload; main-process changes restart Electron automatically.
+- `Ctrl+C` stops the dev server and the app.
+- The dev window is in "LIVE off" mode: it will not fullscreen / lock the screen, and
+  closing the window quits the app.
+
+Useful variations:
+
+```bash
+NO_SANDBOX=1 npm run dev   # adds --no-sandbox (needed as root / in containers where
+                           # the setuid chrome-sandbox helper is not configured)
+xvfb-run -a npm run dev    # headless box: the app runs, but you cannot see the window
+```
+
+If you cannot see the window (headless machine), verify the app with `npm run e2e`
+(see [Tests](#tests)) — it boots the real bundle and asserts that it renders.
+
+Port `9080` is hard-coded in `.electron-vue/dev-runner.js`.
+
+---
+
+## Run a production build — `npm run build`
+
+```bash
+npm run build
+```
+
+This runs two steps:
+
+1. `.electron-vue/build.js` → webpack bundles `main`, `preload` and `renderer` into
+   `dist/electron/` (`main.js`, `preload.js`, `renderer.js`, `index.html`, fonts/media/static).
+2. `electron-builder` → packages that bundle with Electron for the **current** OS, plus
+   installers. Output goes to `build/`.
+
+### Artifacts
+
+| OS | output | how to run it |
+| --- | --- | --- |
+| Linux | `build/linux-unpacked/blocker` | `./build/linux-unpacked/blocker` |
+| Linux | `build/blockerator-<version>.AppImage` | `chmod +x` it, then run it |
+| macOS | `build/mac/blockerator.app` | `open build/mac/blockerator.app` |
+| macOS | `build/blockerator-<version>.dmg` | open the dmg and drag the app out |
+| macOS | `build/blockerator-<version>-mac.zip` | zipped `.app`, e.g. for distribution |
+| Windows | `build/win-unpacked/blockerator.exe` | double-click it |
+| Windows | `build/blockerator Setup <version>.exe` | run the NSIS installer |
+
+The executable inside the unpacked folders is named after the package (`blocker` on Linux)
+while installers/archives use the product name (`blockerator`).
+
+On Linux only the **AppImage** is built by default — `snap` is deliberately not in
+`build.linux.target` because it requires `snapcraft`. Add more targets there if you want
+them, e.g. `"target": ["AppImage", "deb"]`.
+
+`build/` is git-ignored (only `build/icons/` is tracked) and is the same directory
+`electron-builder` reads the app icons from.
+
+### Other build scripts
+
+| script | what it does |
+| --- | --- |
+| `npm run build:dir` | bundles + **unpacked app only** (no installer) — the quickest way to run a production build, e.g. `./build/linux-unpacked/blocker` |
+| `npm run build:linux` | same as `build`, but forces the Linux targets |
+| `npm run build:clean` | empties `build/` (keeps `build/icons/`) |
+| `npm run pack` | bundles only, into `dist/electron/` (no packaging) — also used by `npm run e2e` |
+| `npm run package` | legacy packaging path via `@electron/packager` → `built-packages/blocker-<platform>-<arch>/` |
+| `npm run package-all` | same, for all platforms supported by `@electron/packager` |
+
+Running the unpacked Linux build as root, or in a container, needs the sandbox flag too:
+
+```bash
+./build/linux-unpacked/blocker --no-sandbox
+```
+
+> **Heads-up:** production builds run in **LIVE mode** by design — closing the window only
+> minimizes it, and once a rule triggers the app goes fullscreen / always-on-top and can
+> lock the screen. Try new rules in a dev build first. To quit a LIVE build use
+> *File → Quit* in the app menu, or `pkill blocker` (Linux) / Task Manager (Windows).
+
+Cross-platform packaging (dmg / NSIS installers) is done by `electron-builder` on the
+matching OS; use CI matrix runners for that. Builds are unsigned unless you configure
+code signing.
+
+---
+
+## Tests
+
+```bash
+npm test          # eslint + unit tests (no display needed)
+npm run unit      # mocha unit tests only (rule engine, helpers)
+npm run lint      # eslint over src/, test/ and .electron-vue/
+npm run e2e       # build the bundles, boot the app in Electron, assert it renders
+```
+
+`npm run e2e` needs a display; on a headless machine run it as
+`xvfb-run -a npm run e2e`. It writes a screenshot of the running app to
+`test/e2e/screenshots/launch.png` (git-ignored) and asserts the window title, the tabs,
+the process table, loaded fonts and the compiled Bulma/Buefy styles.
+
+---
+
+## Project layout
+
+```
+.electron-vue/          webpack configs + build / dev-server scripts
+src/main/index.js       Electron main process (window, @electron/remote setup)
+src/main/preload.js     renderer preload shim (legacy remote + dev module resolution)
+src/main/index.dev.js   dev-only entry (opens DevTools)
+src/renderer/           Vue 2 app: views, components, router, Vuex store
+src/index.ejs           HTML template used by HtmlWebpackPlugin
+static/                 files copied verbatim into the build (icons, sounds)
+test/unit/              mocha unit tests
+test/e2e/               Electron harness + render smoke test
+dist/electron/          webpack output (git-ignored)
+build/                  electron-builder output + app icons (mostly git-ignored)
+```
+
+---
+
+## Toolchain
 
 | tool | version | notes |
 | --- | --- | --- |
 | node | 26.15.1 | `engines.node` is `>=26.0.0` |
-| electron | 45.x | renderer still runs with `nodeIntegration` (the app scans processes from the renderer) and uses `@electron/remote` |
-| webpack | 5.x | webpack 4 can no longer hash modules on node 17+ (OpenSSL 3 removed `md4`) |
-| babel | 7.x | `babel.config.js` targets the Electron 45 runtimes (node 24 / chrome 156) |
-| vue | 2.6.14 | pinned together with buefy / bulma / sass so the compiled stylesheet is unchanged |
+| electron | 45.x | renderer runs with `nodeIntegration` (the app scans processes from the renderer) and uses `@electron/remote` |
+| webpack | 5.x | webpack 4 cannot hash modules on Node 17+ (OpenSSL 3 removed `md4`) |
+| babel | 7.x | `babel.config.js` targets Electron 45's runtimes (node 24 / chrome 156) |
+| vue | 2.6.14 | pinned together with buefy / bulma / sass so the compiled stylesheet stays unchanged |
 
-The UI dependency versions (vue, buefy, bulma, sass, fortawesome, codemirror, moment)
-are pinned to the versions from the previous lockfile on purpose: upgrading them changes
-the compiled CSS and therefore the look of the application.
+The UI dependency versions (vue, buefy, bulma, sass, fortawesome, codemirror, moment) are
+pinned on purpose: upgrading them changes the compiled CSS and therefore the look of the
+application. See `overrides` in `package.json` for the patched transitive dev dependencies.
+
+---
+
+## Troubleshooting
+
+| symptom | fix |
+| --- | --- |
+| `Running as root without --no-sandbox is not supported` / `The SUID sandbox helper binary ... is not configured correctly` | add `--no-sandbox`: `NO_SANDBOX=1 npm run dev`, or `./build/linux-unpacked/blocker --no-sandbox` |
+| no window appears (headless / CI) | `xvfb-run -a npm run dev` runs it without a visible window — use `npm run e2e` for automated verification |
+| `error while loading shared libraries: libnss3.so` / `libgbm.so.1` / `libasound.so.2` | install the Chromium runtime libraries listed in [Requirements](#requirements) |
+| `Downloading Electron binary...` on the first run | expected; Electron fetches its binary lazily. Pre-fetch with `node node_modules/electron/install.js` |
+| blank window | run in dev mode and check the DevTools console; the renderer relies on `nodeIntegration` + the `src/main/preload.js` shim |
+| dev server fails to start | port `9080` is already in use — stop the other process |
+| `npm run build` fails while making the AppImage | the AppImage step downloads its own tooling (`7za`/`appimage`); on unusual systems (e.g. musl/Alpine, missing `fuse`) it can fail — `npm run build:dir` still produces the runnable unpacked app |
+| `npm run build` on Linux never finishes / tries to build a snap | snap is not enabled here (`build.linux.target` is `["AppImage"]`); if you add `"snap"` yourself, install `snapcraft` first |
+| packaged app "won't close" | it is in LIVE mode — *File → Quit*, or `pkill blocker` (Linux) / Task Manager (Windows) |
 
 ---
 
