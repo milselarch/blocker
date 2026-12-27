@@ -53,7 +53,10 @@
       ]
     },
     "mac": {
-      "icon": "build/icons/icon.icns"
+      "icon": "build/icons/icon.icns",
+      "extendInfo": {
+        "NSCameraUsageDescription": "The remote rules read QR codes with the camera to grant yourself an allowance."
+      }
     },
     "win": {
       "icon": "build/icons/icon.ico"
@@ -75,7 +78,7 @@
     "bulma": "0.7.5",
     "codemirror": "5.63.3",
     "howler": "2.2.3",
-    "instascan": "1.0.0",
+    "jsqr": "^1.4.0",
     "moment": "2.31.0",
     "neat-csv": "2.1.0",
     "parent-process-pid": "1.0.2",

@@ -1,6 +1,6 @@
 'use strict'
 
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, session } from 'electron'
 import { initialize as initializeRemote, enable as enableRemote } from '@electron/remote/main'
 import path from 'path'
 
@@ -21,6 +21,23 @@ const iconPath = path.resolve(__static, 'images/icon-border.png')
  * renderer requires it, and enabled per `webContents` once a window exists.
  */
 initializeRemote()
+
+/**
+ * The remote rules hand out allowance through QR codes that are read with the
+ * machine's camera, so the renderer needs access to a media device. Electron
+ * asks the main process before granting that; be explicit about it (and deny
+ * everything the app has no use for) instead of relying on platform defaults.
+ */
+function configurePermissions () {
+  session.defaultSession.setPermissionRequestHandler(
+    (webContents, permission, callback) => {
+      // electron passes `granted` as the first argument, unlike the (error, result)
+      // convention the lint rule enforces
+      // eslint-disable-next-line standard/no-callback-literal
+      callback(permission === 'media')
+    }
+  )
+}
 
 let mainWindow
 
@@ -77,7 +94,10 @@ function createWindow () {
   })
 }
 
-app.on('ready', createWindow)
+app.on('ready', () => {
+  configurePermissions()
+  createWindow()
+})
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
