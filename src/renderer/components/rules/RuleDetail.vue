@@ -81,9 +81,9 @@
   import TaskRule from './TaskRule'
   import { setTimeout } from 'timers'
 
-  import electron from 'electron'
+  const remote = require('@electron/remote')
 
-  const ARGV = electron.remote.getGlobal('ARGV')
+  const ARGV = remote.getGlobal('ARGV')
 
   setTimeout(() => {
     console.log('BLOB', Misc, ARGV)

@@ -4,7 +4,12 @@
       id="cam-view"
       v-bind:class="{visible: cameraOn}"
     >
-      <video id="camera" ref="camera" autoplay></video>
+      <video
+        id="camera"
+        ref="camera"
+        muted
+        playsinline
+      ></video>
       <b-button 
         class='go-back' type="is-primary"
         v-on:click="backPress()"
@@ -12,6 +17,7 @@
         Go Back
       </b-button>
 
+      <p id="cam-error" v-show="cameraError">{{ cameraError }}</p>
       <p id="scanstamp">{{ scanstamp }}</p> 
       <p id="status">{{ scanStatus }}</p> 
     </div>
@@ -118,19 +124,29 @@
   // import { setTimeout } from 'timers'
   import VueBarcode from 'vue-barcode'
   import moment from 'moment'
-  const Instascan = require('instascan')
+  import jsQR from 'jsqr'
+  import { parseScanPayload } from './scanPayload'
 
   const ACTIVE_USAGE = 'trackActiveUsage'
+
+  // how often a frame is decoded, and how long the same code is ignored after
+  // it was read (a camera keeps seeing the same QR code for as long as it is
+  // held up, and re-submitting it only produces "Timestamp replay error")
+  const SCAN_INTERVAL_MS = 120
+  const SCAN_REPEAT_MS = 3000
 
   export default {
     name: 'task-rule-detail',
     RULE_TYPE: RemoteRule.RULE_TYPE,
 
     data: () => ({
-      CAMERA: null,
       barcodeWidth: 3,
       cameraOn: false,
-      scanner: null,
+      cameraStream: null,
+      cameraError: '',
+      scanLoopId: null,
+      lastScanContent: null,
+      lastDetectedAt: 0,
 
       dailyAllowance: 600,
       maxAllowance: 7200,
@@ -226,9 +242,7 @@
 
     beforeDestroy () {
       this.isDestroyed = true
-      if (this.scanner !== null) {
-        this.scanner.stop()
-      }
+      this.stopCamera()
     },
 
     created () {},
@@ -244,74 +258,15 @@
           await Misc.sleepAsync(250)
         }
       })()
-
-      self.scanner = new Instascan.Scanner({
-        video: self.$refs.camera
-      })
-
-      self.scanner.addListener('scan', async (content) => {
-        // pathname "/1586837506"
-        // query: "?A=60"
-        self.setScanStamp()
-
-        const spliiter = /([0-9]+)\?(.+)/
-        const argtest = /^([a-zA-Z]+=[^&=]+&)*([a-zA-Z]+=[^&=]+)$/g
-        const result = spliiter.exec(content)
-        if (result === null) {
-          self.scanStatus = `MALFORMED QR CODE ${content}`
-          return
-        }
-
-        let allowance = NaN
-        Misc.assert(result.length === 3)
-        const stamp = Number(result[1])
-        const queryArgs = result[2]
-        Misc.assert(typeof stamp === 'number')
-        Misc.assert(typeof queryArgs === 'string')
-
-        if (argtest.exec(queryArgs) === null) {
-          self.scanStatus = `MALFORMED QR ARGS ${content} ${queryArgs}`
-          return
-        }
-
-        const stringArgs = queryArgs.split('&')
-        for (const arg of stringArgs) {
-          const [name, value] = arg.split('=')
-          if (name === 'A') {
-            allowance = Number(value)
-          }
-        }
-
-        if (isNaN(allowance) || (allowance === 0)) {
-          self.scanStatus = `BAD ALLOWANCE ${allowance}`
-        } else if (isNaN(stamp)) {
-          self.scanStatus = `BAD STAMP ${stamp}`
-        } else if (!(self.rule instanceof RemoteRule)) {
-          self.scanStatus = `BAD RULE ${self.rule.getID()}`
-        } else if (!self.rule.saved) {
-          self.scanStatus = `RULE NOT SAVED ${self.rule.getID()}`
-        } else {
-          console.log('ADDRR', self.rule, self.rule.ruleID)
-          const result = await self.$store.dispatch(
-            'addRemoteAllowance', {
-              amount: allowance * 60,
-              timestamp: stamp,
-              rule: self.rule
-            }
-          )
-
-          const [valid, reason] = result
-          self.scanStatus = reason
-          console.log('VALID', valid)
-        }
-      })
     },
 
     methods: {
       backPress () {
-        this.$refs.camera.srcObject = null
+        this.stopCamera()
         this.cameraOn = false
-        this.scanner.stop()
+        this.cameraError = ''
+        this.scanStatus = ''
+        this.scanstamp = ''
       },
 
       setScanStamp () {
@@ -322,16 +277,198 @@
         )
       },
 
-      turnOnCamera () {
+      async turnOnCamera () {
         const self = this
-        self.cameraOn = true
+        if (self.cameraOn) { return }
 
-        Instascan.Camera.getCameras().then((cameras) => {
-          if (cameras.length > 0) {
-            self.CAMERA = cameras[0]
-            self.scanner.start(self.CAMERA)
+        self.cameraOn = true
+        self.cameraError = ''
+        self.scanStatus = ''
+        self.scanstamp = ''
+
+        try {
+          const stream = await self.openCameraStream()
+
+          // the user may have pressed "go back" while we were waiting for the
+          // device, in which case the stream must not be kept alive behind a
+          // closed view
+          if (!self.cameraOn || self.isDestroyed) {
+            stream.getTracks().forEach(track => track.stop())
+            return
           }
+
+          self.cameraStream = stream
+          const video = self.$refs.camera
+          video.srcObject = stream
+          await video.play()
+
+          if (!self.cameraOn || self.isDestroyed) {
+            self.stopCamera()
+            return
+          }
+
+          self.startScanLoop()
+        } catch (err) {
+          console.error('[camera] unable to start', err)
+          self.cameraError = self.describeCameraError(err)
+          self.stopCamera()
+        }
+      },
+
+      async openCameraStream () {
+        // desktop webcams usually can not satisfy facingMode, so fall back to
+        // any camera the system reports
+        try {
+          return navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: { ideal: 'environment' } }
+          })
+        } catch (err) {
+          const name = err && err.name
+          if (name === 'OverconstrainedError' || name === 'NotFoundError') {
+            return navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: true
+            })
+          }
+          throw err
+        }
+      },
+
+      describeCameraError (err) {
+        const name = (err && err.name) || 'Error'
+        const message = (err && err.message) || String(err)
+
+        if (name === 'NotAllowedError' || name === 'SecurityError') {
+          return 'Camera access denied'
+        }
+        if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+          return 'No camera found'
+        }
+        if (name === 'NotReadableError') {
+          return 'Camera is in use by another application'
+        }
+        return `Unable to start camera (${name}: ${message})`
+      },
+
+      stopCamera () {
+        this.stopScanLoop()
+
+        const stream = this.cameraStream
+        if (stream) {
+          stream.getTracks().forEach(track => track.stop())
+          this.cameraStream = null
+        }
+
+        const video = this.$refs.camera
+        if (video) {
+          video.pause()
+          video.srcObject = null
+          video.removeAttribute('src')
+          video.load()
+        }
+      },
+
+      startScanLoop () {
+        this.stopScanLoop()
+
+        const tick = () => {
+          if (this.isDestroyed || !this.cameraOn) { return }
+          this.scanLoopId = window.requestAnimationFrame(tick)
+          this.scanTick()
+        }
+
+        this.scanLoopId = window.requestAnimationFrame(tick)
+      },
+
+      stopScanLoop () {
+        if (this.scanLoopId !== null && this.scanLoopId !== undefined) {
+          window.cancelAnimationFrame(this.scanLoopId)
+        }
+        this.scanLoopId = null
+      },
+
+      scanTick () {
+        const now = (new Date()).getTime()
+        if (now - this.lastDetectedAt < SCAN_INTERVAL_MS) { return }
+
+        const video = this.$refs.camera
+        if (!video || video.readyState < 2 || !video.videoWidth) { return }
+
+        const content = this.decodeFrame(video)
+        if (content !== null) {
+          this.handleScanContent(content)
+        }
+      },
+
+      decodeFrame (video) {
+        const width = video.videoWidth
+        const height = video.videoHeight
+
+        if (!this.scanCanvas) {
+          this.scanCanvas = document.createElement('canvas')
+        }
+
+        const canvas = this.scanCanvas
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width
+          canvas.height = height
+        }
+
+        const context = canvas.getContext('2d', { willReadFrequently: true })
+        context.drawImage(video, 0, 0, width, height)
+
+        const image = context.getImageData(0, 0, width, height)
+        const result = jsQR(image.data, width, height, {
+          inversionAttempts: 'dontInvert'
         })
+
+        if (!result || !result.data) { return null }
+        return result.data
+      },
+
+      async handleScanContent (content) {
+        const self = this
+        const now = (new Date()).getTime()
+
+        if (
+          (content === self.lastScanContent) &&
+          ((now - self.lastDetectedAt) < SCAN_REPEAT_MS)
+        ) {
+          return
+        }
+
+        self.lastScanContent = content
+        self.lastDetectedAt = now
+        self.setScanStamp()
+
+        const payload = parseScanPayload(content)
+        if (!payload.ok) {
+          self.scanStatus = payload.error
+          return
+        }
+
+        if (!(self.rule instanceof RemoteRule)) {
+          const ruleID = self.rule === null ? 'null' : self.rule.getID()
+          self.scanStatus = `BAD RULE ${ruleID}`
+          return
+        }
+
+        if (!self.rule.saved) {
+          self.scanStatus = `RULE NOT SAVED ${self.rule.getID()}`
+          return
+        }
+
+        const [valid, reason] = await self.$store.dispatch(
+          'addRemoteAllowance', {
+            amount: payload.minutes * 60,
+            timestamp: payload.stamp,
+            rule: self.rule
+          }
+        )
+
+        self.scanStatus = reason
+        console.log('SCAN VALID', valid, reason)
       },
 
       onEnableAllowanceChange (value) {
@@ -549,6 +686,19 @@ div.remote-edit {
     
     & video#camera {
       transform: scaleX(1);
+      display: block;
+      width: 100%;
+      max-width: 32rem;
+      max-height: 45vh;
+      min-height: 12rem;
+      margin-left: auto;
+      margin-right: auto;
+      background-color: #111;
+      object-fit: contain;
+    }
+
+    & > p#cam-error {
+      color: #a00;
     }
 
     &:not(.visible) {
