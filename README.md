@@ -87,8 +87,8 @@ automatically via `src/main/index.dev.js`).
 Useful variations:
 
 ```bash
-NO_SANDBOX=1 npm run dev   # adds --no-sandbox (needed as root / in containers where
-                           # the setuid chrome-sandbox helper is not configured)
+NO_SANDBOX=1 npm run dev   # force --no-sandbox (auto-detected anyway on Linux when
+                           # node_modules/electron/dist/chrome-sandbox is not root/setuid)
 xvfb-run -a npm run dev    # headless box: the app runs, but you cannot see the window
 ```
 
@@ -216,7 +216,8 @@ application. See `overrides` in `package.json` for the patched transitive dev de
 
 | symptom | fix |
 | --- | --- |
-| `Running as root without --no-sandbox is not supported` / `The SUID sandbox helper binary ... is not configured correctly` | add `--no-sandbox`: `NO_SANDBOX=1 npm run dev`, or `./build/linux-unpacked/blocker --no-sandbox` |
+| `The SUID sandbox helper binary ... is not configured correctly` (Ubuntu 23.10+ / any distro that restricts unprivileged user namespaces) | `npm run dev` detects this and starts Electron with `--no-sandbox` automatically. To get a real sandbox back: `sudo chown root:root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox` (re-apply after `npm ci`). Packaged builds need the same: `./blockerator-*.AppImage --no-sandbox` |
+| `Running as root without --no-sandbox is not supported` | you are root (e.g. inside a container) — `NO_SANDBOX=1 npm run dev`, or `./blockerator-*.AppImage --no-sandbox` |
 | no window appears (headless / CI) | `xvfb-run -a npm run dev` runs it without a visible window — use `npm run e2e` for automated verification |
 | `error while loading shared libraries: libnss3.so` / `libgbm.so.1` / `libasound.so.2` | install the Chromium runtime libraries listed in [Requirements](#requirements) |
 | `Downloading Electron binary...` on the first run | expected; Electron fetches its binary lazily. Pre-fetch with `node node_modules/electron/install.js` |

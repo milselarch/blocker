@@ -2,6 +2,7 @@
 
 const chalk = require('chalk')
 const electron = require('electron')
+const fs = require('fs')
 const path = require('path')
 const { spawn } = require('child_process')
 const webpack = require('webpack')
@@ -131,7 +132,61 @@ function startMain () {
   })
 }
 
+/**
+ * Chromium's Linux sandbox helper (`node_modules/electron/dist/chrome-sandbox`)
+ * has to be owned by root with the setuid bit set (mode 4755). After a plain
+ * `npm install` it belongs to the current user, and on distributions that also
+ * restrict unprivileged user namespaces (Ubuntu 23.10+ ships an AppArmor rule
+ * for exactly this) chromium can not fall back to its namespace sandbox, so it
+ * aborts before the window opens:
+ *
+ *   The SUID sandbox helper binary was found, but is not configured correctly.
+ *
+ * A dev build does not need the sandbox, so use --no-sandbox instead of failing
+ * to start. The message below explains how to restore the real sandbox.
+ */
+const SANDBOX_FIX = (
+  'sudo chown root:root node_modules/electron/dist/chrome-sandbox && ' +
+  'sudo chmod 4755 node_modules/electron/dist/chrome-sandbox'
+)
+
+const SANDBOX_FAILURE = (
+  /SUID sandbox helper|No usable sandbox|without --no-sandbox/i
+)
+
+let electronSandboxDisabled = false
+let electronFailureLog = ''
+
+function sandboxHelperIsUsable () {
+  if (process.platform !== 'linux') { return true }
+
+  try {
+    const helper = path.join(path.dirname(electron), 'chrome-sandbox')
+    const stat = fs.statSync(helper)
+    return (stat.uid === 0) && ((stat.mode & 0o4000) === 0o4000)
+  } catch (err) {
+    // no helper at all: chromium uses the namespace sandbox, which may still be
+    // unavailable - the retry in startElectron() covers that case
+    return true
+  }
+}
+
+function disableSandbox (reason) {
+  if (electronSandboxDisabled) { return }
+  electronSandboxDisabled = true
+
+  console.log(chalk.yellow.bold('  ! starting electron with --no-sandbox'))
+  console.log(chalk.yellow(`    ${reason}`))
+  console.log(chalk.yellow(`    to restore the sandbox: ${SANDBOX_FIX}`))
+}
+
 function startElectron () {
+  if (process.env.NO_SANDBOX) {
+    disableSandbox('NO_SANDBOX is set')
+  } else if (!sandboxHelperIsUsable()) {
+    disableSandbox('the chromium sandbox helper is not owned by root / not setuid')
+  }
+
   let args = [
     '--inspect=5858',
     path.join(__dirname, '../dist/electron/main.js')
@@ -145,8 +200,9 @@ function startElectron () {
     args = args.concat(process.argv.slice(2))
   }
 
-  if (process.env.NO_SANDBOX) args.push('--no-sandbox')
+  if (electronSandboxDisabled) { args.push('--no-sandbox') }
 
+  electronFailureLog = ''
   electronProcess = spawn(electron, args, {
     env: {
       ...process.env,
@@ -159,10 +215,24 @@ function startElectron () {
     electronLog(data, 'blue')
   })
   electronProcess.stderr.on('data', data => {
+    electronFailureLog += data.toString()
     electronLog(data, 'red')
   })
 
   electronProcess.on('close', () => {
+    // the helper can be missing or usable while user namespaces are restricted,
+    // in which case chromium only fails once it is launched - retry once
+    if (
+      !electronSandboxDisabled &&
+      !manualRestart &&
+      SANDBOX_FAILURE.test(electronFailureLog)
+    ) {
+      electronFailureLog = ''
+      disableSandbox('chromium could not set up its sandbox on this system')
+      startElectron()
+      return
+    }
+
     if (!manualRestart) process.exit()
   })
 }
