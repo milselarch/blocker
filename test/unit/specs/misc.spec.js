@@ -54,4 +54,38 @@ describe('misc.js', () => {
   it('reads the name of a single key object', () => {
     expect(Misc.getVarStringName({ duration: 25 })).to.equal('duration')
   })
+
+  it('counts the days since the epoch', () => {
+    const date = new Date(2021, 4, 11, 23, 37, 34)
+
+    expect(Misc.getDaysFromEpoch(date)).to.equal(Math.floor(date / 86400000))
+  })
+
+  it('never runs the monotonic clock backwards', () => {
+    const first = Misc.getTimePassed()
+    const second = Misc.getTimePassed()
+
+    expect(first).to.be.a('number')
+    expect(second).to.be.at.least(first)
+  })
+
+  it('stops every track of a media stream', () => {
+    const stopped = []
+    const stream = {
+      getTracks: () => [
+        { stop: () => stopped.push('first'), track: 1 },
+        { stop: () => stopped.push('second'), track: 2 }
+      ],
+      removeTrack (track) { stopped.push(`removed:${track.track}`) }
+    }
+
+    Misc.stopMediaStream(stream)
+
+    expect(stopped).to.deep.equal(['first', 'removed:1', 'second', 'removed:2'])
+  })
+
+  it('tolerates a missing media stream', () => {
+    expect(() => Misc.stopMediaStream(null)).to.not.throw()
+    expect(() => Misc.stopMediaStream(undefined)).to.not.throw()
+  })
 })

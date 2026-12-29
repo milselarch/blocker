@@ -141,15 +141,12 @@ const mutations = {
 
   removeRule: (state, targetRule) => {
     Misc.assert(targetRule !== null)
-    state.rules = state.rules.filter(rule => {
-      if (rule.ID !== targetRule.ID) {
-        if (state.optInPomodoros.hasOwnProperty(rule.ID)) {
-          Vue.delete(state.optInPomodoros, rule.ID)
-        }
+    state.rules = state.rules.filter(rule => rule.ID !== targetRule.ID)
 
-        return true
-      }
-    })
+    // only the removed rule loses its opt-in flag; the rules that stay keep it
+    if (state.optInPomodoros.hasOwnProperty(targetRule.ID)) {
+      Vue.delete(state.optInPomodoros, targetRule.ID)
+    }
   },
 
   removeRuleByID: (state, ID) => {
@@ -358,7 +355,9 @@ const actions = {
       }
 
       if (unlockRule === null) {
+        // the rule was deleted while we were waiting to unlock it
         context.commit('removeUnlockByID', unlockRuleID)
+        continue
       }
 
       context.commit('unlock', unlockRule)

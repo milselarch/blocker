@@ -21,7 +21,17 @@ const mutations = {
 
 const actions = {
   updater: async (context) => {
-    const newTasks = await TaskGrabber.getAll()
+    let newTasks = []
+
+    // a broken process scanner (ps missing flags, permissions, ...) must not
+    // take the blocking loops down with it, so report an empty scan instead
+    try {
+      newTasks = await TaskGrabber.getAll()
+    } catch (err) {
+      console.error('[tasks] unable to scan the running processes', err)
+      return newTasks
+    }
+
     // console.log('GRABBED TASKS', newTasks)
     context.commit('setNewTasks', newTasks)
     return newTasks

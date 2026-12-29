@@ -25,8 +25,16 @@ if (!appMain || !outFile) {
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 // never read or write the real user state from a test run
-const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'blocker-e2e-'))
+const userDataDir = process.env.BLOCKER_E2E_USERDATA ||
+  fs.mkdtempSync(path.join(os.tmpdir(), 'blocker-e2e-'))
+if (process.env.BLOCKER_E2E_USERDATA) {
+  fs.mkdirSync(userDataDir, { recursive: true })
+}
 app.setPath('userData', userDataDir)
+
+// specs that need the real process scanner set BLOCKER_E2E_FAKE_TASKS=0
+const fakeTasks = process.env.BLOCKER_E2E_FAKE_TASKS !== '0'
+const scenarioFile = process.env.BLOCKER_E2E_SCRIPT
 
 const diagnostics = []
 
@@ -63,7 +71,9 @@ const INSPECT = `(() => {
       hasStore: true,
       rules: vm.$store.state.state.rules.length,
       tasks: vm.$store.getters.tasks.length,
-      tableLoading: document.querySelector('.tasks-table').classList.contains('is-loading')
+      tableLoading: document.querySelector('.tasks-table')
+        ? document.querySelector('.tasks-table').classList.contains('is-loading')
+        : null
     } : { hasStore: false }
   }
 })()`
@@ -142,25 +152,46 @@ app.whenReady().then(async () => {
     // give the store, the render loops and the stylesheets time to settle
     await sleep(3000)
 
-    // feed the process scanner some fake tasks so the table actually renders
-    await win.webContents.executeJavaScript(`(() => {
-      document.querySelector('#app').__vue__.$store._actions.updater = [() => Promise.resolve([])]
-      return true
-    })()`)
-    // let an already running scan finish before we replace its result
-    await sleep(1500)
+    if (fakeTasks) {
+      // feed the process scanner some fake tasks so the table actually renders
+      await win.webContents.executeJavaScript(`(() => {
+        document.querySelector('#app').__vue__.$store._actions.updater = [() => Promise.resolve([])]
+        return true
+      })()`)
+      // let an already running scan finish before we replace its result
+      await sleep(1500)
 
-    await win.webContents.executeJavaScript(`(() => {
-      document.querySelector('#app').__vue__.$store.commit('setNewTasks', [
-        { name: 'Visual Studio Code', program: 'code', CPU: 42, pid: 1001, platform: process.platform },
-        { name: 'Mozilla Firefox', program: 'firefox', CPU: 12, pid: 1002, platform: process.platform }
-      ])
-      return true
-    })()`)
-    await sleep(1500)
+      await win.webContents.executeJavaScript(`(() => {
+        document.querySelector('#app').__vue__.$store.commit('setNewTasks', [
+          { name: 'Visual Studio Code', program: 'code', CPU: 42, pid: 1001, platform: process.platform },
+          { name: 'Mozilla Firefox', program: 'firefox', CPU: 12, pid: 1002, platform: process.platform }
+        ])
+        return true
+      })()`)
+      await sleep(1500)
+    }
+
+    let scenario = null
+    let scenarioError = null
+    if (scenarioFile) {
+      const body = fs.readFileSync(scenarioFile, 'utf8')
+      try {
+        scenario = await withTimeout(
+          win.webContents.executeJavaScript(`(async () => { ${body} })()`),
+          120000,
+          'the scenario'
+        )
+      } catch (err) {
+        scenarioError = err.message
+        diagnostics.push(`scenario: ${err.message}`)
+      }
+    }
 
     const result = await inspect(win)
+    if (scenario !== null) { result.scenario = scenario }
+    if (scenarioError !== null) { result.scenarioError = scenarioError }
     result.diagnostics = diagnostics
+    result.userData = userDataDir
     write(result)
     app.exit(0)
   } catch (err) {

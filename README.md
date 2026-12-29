@@ -166,15 +166,45 @@ code signing.
 
 ```bash
 npm test          # eslint + unit tests (no display needed)
-npm run unit      # mocha unit tests only (rule engine, helpers)
+npm run unit      # mocha unit tests only
 npm run lint      # eslint over src/, test/ and .electron-vue/
-npm run e2e       # build the bundles, boot the app in Electron, assert it renders
+npm run e2e       # build the bundles and boot the real app three times
 ```
 
-`npm run e2e` needs a display; on a headless machine run it as
-`xvfb-run -a npm run e2e`. It writes a screenshot of the running app to
-`test/e2e/screenshots/launch.png` (git-ignored) and asserts the window title, the tabs,
-the process table, loaded fonts and the compiled Bulma/Buefy styles.
+### Unit tests (`test/unit`)
+
+162 tests, no display, no electron — they run in plain node with the electron
+modules stubbed (`test/unit/bootstrap.js`, `test/unit/helpers/`):
+
+| spec | covers |
+| --- | --- |
+| `rules.spec.js` | the four rule classes: validation, matching (text/wildcard/regex), time windows and overnight wrap, the pomodoro day cycle and its breaks, `jsonify`/`hasChanged` round trips, `RuleMaker` |
+| `rule-persistence.spec.js` | the on-disk format (fixture in `test/unit/fixtures/persisted-state.json`): every stored rule rehydrates, round trips byte for byte, and unknown/old data is handled |
+| `state-rules.spec.js` | adding/saving/removing rules, opt-in pomodoros, the old-state migration |
+| `state-allowances.spec.js` | the allowance economy: accrual proportional to the daily budget, cap at `maxAllowance`, spending, reset and cleanup |
+| `state-unlocks.spec.js` | unlock waits (driven by a frozen clock), unlocking after `lockTime`, stale waits of deleted rules |
+| `state-remote.spec.js` | QR payload validation: replay, ±5 minute window, malformed payloads, monotonic timestamps |
+| `state-checks.spec.js` | the block decisions (`checkBlockedTasks`, `checkTimeBlocked`, `checkPomodoroBlocked`) including allowance spending and idle-aware tracking |
+| `state-settings.spec.js` | password hashing/verification, audio, multi-monitor, last usage bookkeeping |
+| `tasks-store.spec.js` | the process list store and its behaviour when the scanner fails |
+| `task-grabber.spec.js` / `tasky.spec.js` | `ps`/`tasklist` parsing, filtering of own processes and kernel threads, deduplication |
+| `main-process.spec.js` | the electron shell: window options, preload path, dev vs. production loading, the permission handler, close/minimize and live mode |
+| `preload.spec.js` | the `@electron/remote` shim and the dev `require()` fallback |
+| `scan-payload.spec.js`, `misc.spec.js`, `enum.spec.js`, `block-states.spec.js` | the shared helpers |
+
+### End to end tests (`test/e2e`)
+
+Each spec boots the built app in a throwaway profile (`test/e2e/harness.js`), so
+they need a display — `xvfb-run -a npm run e2e` on a headless machine:
+
+- **Launch** — the window renders: title, tabs, process table, fonts, styles, screenshot.
+- **Persistence** — rules seeded in `vuex.json` come back after a restart, render in
+  the rules tab, keep their allowances and are written back to disk.
+- **Blocking** — a real busy process is spawned, the app scans it, matches the stored
+  rule and puts the block view in front of the user with the program listed.
+
+The blocking spec needs a `ps` that understands `-wwxo` (procps, the default on
+desktop Linux); without it the app simply reports an empty task list.
 
 ---
 
