@@ -1,0 +1,101 @@
+{
+  "__comment": "Persisted vuex state (userData/vuex.json) as written by vuex-electron today. Regression fixture: the Vue 3/TS port must keep reading and writing exactly this shape.",
+  "state": {
+    "state": {
+      "lastTimeUpdated": 1700000000000,
+      "blockAllowances": {
+        "task-1": 1200,
+        "remote-1": 600
+      },
+      "qrcodeTimestamps": {
+        "remote-1": 1700000000
+      },
+      "optInPomodoros": {
+        "pomo-1": true
+      },
+      "lastUsage": 1700000000000,
+      "rules": [
+        {
+          "ruleType": "TASK",
+          "platform": "linux",
+          "blockDuration": 300,
+          "lockTime": 300,
+          "timestamp": 1700000000000,
+          "locked": false,
+          "ID": "task-1",
+          "saved": true,
+          "name": "Visual Studio Code",
+          "nameType": "text",
+          "programName": "code",
+          "programType": "wildcard",
+          "onlyActiveUsage": true,
+          "enableAllowance": true,
+          "dailyAllowance": 1800,
+          "maxAllowance": 3600
+        },
+        {
+          "ruleType": "TIME-OF-DAY",
+          "platform": "linux",
+          "blockDuration": 300,
+          "lockTime": 300,
+          "timestamp": 1700000000000,
+          "locked": false,
+          "ID": "time-1",
+          "saved": true,
+          "startTime": 79200,
+          "endTime": 21600,
+          "startWait": 120
+        },
+        {
+          "ruleType": "POMODORO",
+          "platform": "linux",
+          "blockDuration": 300,
+          "lockTime": 300,
+          "timestamp": 1700000000000,
+          "locked": false,
+          "ID": "pomo-1",
+          "saved": true,
+          "duration": 25,
+          "shortBreak": 5,
+          "longBreak": 15,
+          "optIn": true
+        },
+        {
+          "ruleType": "REMOTE",
+          "platform": "linux",
+          "blockDuration": 300,
+          "lockTime": 300,
+          "timestamp": 1700000000000,
+          "locked": false,
+          "ID": "remote-1",
+          "saved": true,
+          "name": "Firefox",
+          "nameType": "text",
+          "programName": "firefox",
+          "programType": "text",
+          "onlyActiveUsage": false,
+          "enableAllowance": true,
+          "dailyAllowance": 0,
+          "maxAllowance": 86400,
+          "secret": "abcd1234"
+        }
+      ],
+      "unlockWaitTimes": {},
+      "unlockWaits": {},
+      "firstOpened": 1699990000000,
+      "pomodoroNo": 1,
+      "pomodoroStart": 1700000000000,
+      "pomodoroTitle": "write the port",
+      "version7": true,
+      "passhash": false,
+      "killMultiMonitor": true,
+      "audioLevel": 35
+    },
+    "tasks": {
+      "tasks": [],
+      "taskTimestamp": 0,
+      "prevTasks": [],
+      "prevTaskTimestamp": 0
+    }
+  }
+}

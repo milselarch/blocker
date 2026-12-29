@@ -4,6 +4,9 @@ import BaseRule from '@/components/rules/BaseRule.js'
 import TaskRule from '@/components/rules/TaskRule.js'
 import TimeRule from '@/components/rules/TimeRule.js'
 import PomodoroRule from '@/components/rules/PomodoroRule.js'
+import RemoteRule from '@/components/rules/RemoteRule.js'
+import RuleMaker from '@/components/rules/RuleMaker.js'
+import BLOCK_STATES from '@/components/blockStates'
 
 describe('BaseRule', () => {
   it('requires the rule type to match the class', () => {
@@ -200,5 +203,108 @@ describe('PomodoroRule', () => {
     expect(json.longBreak).to.equal(30)
     expect(json.optIn).to.equal(true)
     expect(rule.hasChanged(json)).to.equal(false)
+  })
+
+  it('only leaves the work phase strictly between start and the duration', () => {
+    const rule = new PomodoroRule({ duration: 25, shortBreak: 5, longBreak: 15 })
+
+    expect(rule.test({ start, pomodoroNo: 1, timeNow: start })).to.equal(PomodoroRule.STATES.unblock)
+    expect(rule.test({ start, pomodoroNo: 1, timeNow: start + 25 * 60000 })).to.equal(PomodoroRule.STATES.unblock)
+  })
+
+  it('reports the seconds left of the current pomodoro', () => {
+    const rule = new PomodoroRule({ duration: 25 })
+
+    expect(rule.secondsLeft(start, 25)).to.equal(0)
+    expect(rule.secondsLeft(Date.now() - 60 * 1000, 25)).to.be.closeTo(24 * 60, 5)
+  })
+
+  it('accepts dates for the start and now values', () => {
+    const rule = new PomodoroRule({ duration: 25, shortBreak: 5 })
+    const startDate = new Date(2021, 4, 11, 9, 0, 0)
+    const now = new Date(startDate.getTime() + 10 * 60 * 1000)
+
+    expect(rule.test({ start: startDate, pomodoroNo: 1, timeNow: now }))
+      .to.equal(PomodoroRule.STATES.ongoing)
+  })
+})
+
+describe('RemoteRule', () => {
+  const makeRule = (overrides = {}) => new RemoteRule({
+    platform: 'linux',
+    name: 'Firefox',
+    programName: 'firefox',
+    ...overrides
+  })
+
+  it('is a task rule with its own type', () => {
+    const rule = makeRule()
+
+    expect(rule).to.be.instanceOf(TaskRule)
+    expect(RemoteRule.RULE_TYPE).to.equal('REMOTE')
+    expect(rule.constructor.RULE_TYPE).to.equal('REMOTE')
+    expect(rule.jsonify().ruleType).to.equal('REMOTE')
+  })
+
+  it('generates a secret when it is created without one', () => {
+    const rule = makeRule()
+
+    expect(rule.secret).to.be.a('string')
+    expect(rule.secret).to.have.length(4)
+    expect(makeRule().secret).to.not.equal(rule.secret)
+  })
+
+  it('keeps a given secret', () => {
+    expect(makeRule({ secret: 'deadbeef' }).secret).to.equal('deadbeef')
+  })
+
+  it('allows a very large maximum allowance by default', () => {
+    const rule = makeRule()
+
+    expect(rule.enableAllowance).to.equal(true)
+    expect(rule.dailyAllowance).to.equal(0)
+    expect(rule.maxAllowance).to.equal(24 * 3600)
+  })
+
+  it('detects changes to its secret', () => {
+    const rule = makeRule({ secret: 'abcd' })
+
+    expect(rule.hasChanged({ secret: 'abcd' })).to.equal(false)
+    expect(rule.hasChanged({ secret: 'ef01' })).to.equal(true)
+  })
+})
+
+describe('RuleMaker', () => {
+  it('maps every rule type to its class', () => {
+    const cases = [
+      [TaskRule, { name: 'a', programName: 'b' }],
+      [TimeRule, {}],
+      [PomodoroRule, {}],
+      [RemoteRule, { name: 'a', programName: 'b' }]
+    ]
+
+    cases.forEach(([Class, extra]) => {
+      const rule = RuleMaker({ ruleType: Class.RULE_TYPE, platform: 'linux', ...extra })
+      expect(rule).to.be.instanceOf(Class)
+    })
+  })
+
+  it('rejects unknown types', () => {
+    expect(() => RuleMaker({ ruleType: 'NOPE' })).to.throw()
+  })
+
+  it('keeps the identity of the stored rule', () => {
+    const source = new TaskRule({ platform: 'linux', ID: 'kept-id', timestamp: 123, name: 'a', programName: 'b' })
+    const rehydrated = RuleMaker(source.jsonify())
+
+    expect(rehydrated.getID()).to.equal('kept-id')
+    expect(rehydrated.timestamp).to.equal(123)
+  })
+})
+
+describe('blockStates', () => {
+  it('is shared by the app and the store', () => {
+    expect(BLOCK_STATES.ALL).to.include('blocked')
+    expect(BLOCK_STATES.blocked).to.equal('blocked')
   })
 })

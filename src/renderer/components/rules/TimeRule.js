@@ -156,17 +156,16 @@ class TimeRule extends BaseRule {
     if (endTime === null) { endTime = this.endTime }
     if (startWait === null) { startWait = this.startWait }
 
-    let startSeconds, endSeconds
-    if (startTime instanceof Date) {
-      startSeconds = this.secsFromDayStart(startTime)
-    } else {
-      startSeconds = startTime.asSeconds()
+    // accepts both the runtime shape (Date or moment duration) and the
+    // persisted one (seconds of the day as a number, see jsonify)
+    const toSeconds = (time) => {
+      if (time instanceof Date) { return this.secsFromDayStart(time) }
+      if (typeof time === 'number') { return time }
+      return time.asSeconds()
     }
-    if (endTime instanceof Date) {
-      endSeconds = this.secsFromDayStart(endTime)
-    } else {
-      endSeconds = endTime.asSeconds()
-    }
+
+    const startSeconds = toSeconds(startTime)
+    const endSeconds = toSeconds(endTime)
 
     console.log([
       [startSeconds, this.startTime.asSeconds()],

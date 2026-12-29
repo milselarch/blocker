@@ -20,7 +20,7 @@ class TaskGrabber {
     return (
       await tasky.getWindowsTasks()
     ).filter(task => {
-      if (task === undefined) { return true }
+      if (task === undefined) { return false }
       return task.name !== 'N/A'
     })
   }
@@ -47,10 +47,12 @@ class TaskGrabber {
 
       if (taskMapping[name] === undefined) {
         taskMapping[name] = {}
-      } else if (taskMapping[name][program] === undefined) {
-        taskMapping[name][program] = true
-      } else {
+      }
+
+      if (taskMapping[name][program] === true) {
         isUnique = false
+      } else {
+        taskMapping[name][program] = true
       }
 
       if (isUnique && currentTask.CPU > 0) {
