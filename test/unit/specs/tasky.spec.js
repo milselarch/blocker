@@ -1,6 +1,6 @@
 import { loadWithMocks, forget } from '../helpers/modules'
 
-const TASKY = '@/components/tasky.js'
+const TASKY = '@/components/tasky'
 
 const PS_OUTPUT = {
   comm: `  PID COMMAND

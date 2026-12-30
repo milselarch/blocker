@@ -15,9 +15,9 @@ const isProduction = process.env.NODE_ENV === 'production'
 let mainConfig = {
   mode: isProduction ? 'production' : 'development',
   entry: {
-    main: path.join(__dirname, '../src/main/index.js'),
+    main: path.join(__dirname, '../src/main/index.ts'),
     // separate preload bundle: runs in the renderer process, see src/main/preload.js
-    preload: path.join(__dirname, '../src/main/preload.js')
+    preload: path.join(__dirname, '../src/main/preload.ts')
   },
   externals: [
     ...Object.keys(dependencies || {}),
@@ -28,7 +28,7 @@ let mainConfig = {
   module: {
     rules: [
       {
-        test: /\.js$/,
+        test: /\.(js|ts)$/,
         use: 'babel-loader',
         exclude: /node_modules/
       }
@@ -54,7 +54,7 @@ let mainConfig = {
     })
   ],
   resolve: {
-    extensions: ['.js', '.json', '.node']
+    extensions: ['.ts', '.js', '.json', '.node']
   },
   target: 'electron-main'
 }

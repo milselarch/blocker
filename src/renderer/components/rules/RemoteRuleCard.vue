@@ -1,58 +1,33 @@
 <template>
-  <div
-    class="names"
-    v-bind:class="{
-      active: ruledata === activerule
-    }"
-  >
+  <div class="names" :class="{ active: ruledata === activerule }">
     <EditInline
-      v-model="ruledata.name"
+      :model-value="ruledata.name"
       :border="false"
-      readonly='nocursor'
+      readonly="nocursor"
       :mode="ruledata.nameType"
     />
 
-    <div class="diode" v-on:click="doNothing()">
+    <div class="diode">
       <div class="laser"></div>
     </div>
 
-    <EditInline 
-      v-model="ruledata.programName"
+    <EditInline
+      :model-value="ruledata.programName"
       :border="false"
-      readonly='nocursor'
+      readonly="nocursor"
       :mode="ruledata.programType"
     />
   </div>
 </template>
 
-<script>
-  import Misc from '@/misc.js'
-  import EditInline from './EditInline'
-  import { setTimeout } from 'timers'
-  import RemoteRule from './RemoteRule'
+<script setup lang="ts">
+import EditInline from './EditInline.vue'
+import type RemoteRule from './RemoteRule'
 
-  setTimeout(() => {
-    console.log(Misc)
-  })
-
-  export default {
-    name: 'remote-rule-card',
-
-    data: () => ({}),
-
-    methods: {
-      doNothing () {}
-    },
-
-    props: {
-      ruledata: new RemoteRule({}),
-      activerule: null
-    },
-
-    components: {
-      EditInline
-    }
-  }
+defineProps<{
+  ruledata: RemoteRule
+  activerule: RemoteRule | null
+}>()
 </script>
 
 <style lang="scss" scoped>
