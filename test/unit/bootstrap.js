@@ -13,7 +13,7 @@ const Module = require('module')
 process.env.BABEL_ENV = 'test'
 
 require('@babel/register')({
-  extensions: ['.js'],
+  extensions: ['.js', '.ts'],
   ignore: [/node_modules/]
 })
 

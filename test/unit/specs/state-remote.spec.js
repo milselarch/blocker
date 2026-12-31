@@ -1,5 +1,5 @@
-import RemoteRule from '@/components/rules/RemoteRule.js'
-import TaskRule from '@/components/rules/TaskRule.js'
+import RemoteRule from '@/components/rules/RemoteRule'
+import TaskRule from '@/components/rules/TaskRule'
 import { makeStore } from '../helpers/store'
 
 const remoteRule = (overrides = {}) => new RemoteRule({

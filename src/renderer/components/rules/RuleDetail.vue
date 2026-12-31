@@ -1,376 +1,244 @@
 <template>
   <div class="rule-detail">
-    <b-loading :is-full-page="true" :active="loading" />
+    <LoadingOverlay :active="loading" />
 
     <div class="detail-icons">
       <font-awesome-icon
         :icon="iconName"
         class="rule-icon large icon alt"
-        v-bind:class="{
-          muted: !saved
-        }"
-      >
-      </font-awesome-icon>
+        :class="{ muted: !saved }"
+      />
       <div id="padding"></div>
 
       <font-awesome-icon
         @click="unlock"
-        icon="lock" class="lock lock-close icon alt"
-        v-bind:class="{
-          disabled: !locked,
-          unlocking: unlocking,
-          invisible: hideLock
-        }"
-      >
-      </font-awesome-icon>
+        icon="lock"
+        class="lock lock-close icon alt"
+        :class="{ disabled: !isLocked, unlocking, invisible: hideLock }"
+      />
       <font-awesome-icon
         @click="lock"
-        icon="lock-open" class="lock lock-open icon alt"
-        v-bind:class="{ disabled: locked }"
-      >
-      </font-awesome-icon>
+        icon="lock-open"
+        class="lock lock-open icon alt"
+        :class="{ disabled: isLocked }"
+      />
 
-      <font-awesome-icon 
-        icon="trash" class="delete-icon icon alt"
+      <font-awesome-icon
+        icon="trash"
+        class="delete-icon icon alt"
         @click="deleteRule"
-        v-bind:class="{
-          deletable: !this.isLocked
-        }"
-      >
-      </font-awesome-icon>
-      
+        :class="{ deletable: !isLocked }"
+      />
+
       <font-awesome-icon
         icon="save"
         class="icon save-icon alt"
         @click="saveRule"
-        v-bind:class="{
-          savable: savable
-        }"
-      >
-      </font-awesome-icon>
+        :class="{ savable }"
+      />
     </div>
 
-    <!-- {{ [baseSavable, ruleSavable] }} -->
-
     <div id="rule-content">
-      <div
-        v-bind:class="{on: isLocked}"
-        id="lock-cover"
-      ></div>
+      <div :class="{ on: isLocked }" id="lock-cover"></div>
       <component
-        :is="ruleContentDetail"
-        v-bind:rule="rule"
-        v-bind:baseSavable="baseSavable"
-        v-on:savableUpdate="onSavableUpdate"
-        ref="ruleContentDetail"
-      ></component>
+        :is="contentComponent"
+        v-if="contentComponent !== null"
+        :rule="rule"
+        :base-savable="baseSavable"
+        @savable-update="onSavableUpdate"
+        ref="contentDetail"
+      />
     </div>
   </div>
 </template>
 
-<script>
-  import './modes/HighlightModes.js'
-  import PomodoroRuleDetail from './PomodoroRuleDetail.vue'
-  import TaskRuleDetail from './TaskRuleDetail.vue'
-  import TimeRuleDetail from './TimeRuleDetail.vue'
-  import RemoteRuleDetail from './RemoteRuleDetail'
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useStore } from 'vuex'
+import Misc from '@/misc'
+import assert from '@/assert'
+import LoadingOverlay from '@/components/ui/LoadingOverlay.vue'
+import PomodoroRuleDetail from './PomodoroRuleDetail.vue'
+import RemoteRuleDetail from './RemoteRuleDetail.vue'
+import TaskRuleDetail from './TaskRuleDetail.vue'
+import TimeRuleDetail from './TimeRuleDetail.vue'
+import TaskRule from './TaskRule'
+import type BaseRule from './BaseRule'
 
-  // require styles
-  import Misc from '@/misc.js'
-  import assert from '@/assert.js'
-  import TaskRule from './TaskRule'
-  import { setTimeout } from 'timers'
+const props = defineProps<{ rule: BaseRule | null }>()
 
-  const remote = require('@electron/remote')
+const emit = defineEmits<{ (event: 'delete-rule', rule: BaseRule): void }>()
 
-  const ARGV = remote.getGlobal('ARGV')
+const store = useStore()
 
-  setTimeout(() => {
-    console.log('BLOB', Misc, ARGV)
-  })
+const loading = ref(false)
+const locked = ref(false)
+const unlocking = ref(false)
+const baseSavable = ref(false)
+const ruleSavable = ref(false)
+const ruleValid = ref(false)
+const baseValid = ref(true)
+const contentDetail = ref<{ saveRule: () => Promise<void>, savable: boolean } | null>(null)
 
-  export default {
-    name: 'rule-detail',
+let destroyed = false
 
-    data: () => ({
-      baseSavable: false,
-      ruleSavable: false,
-      ruleValid: true,
-      baseValid: true,
+const CONTENT_COMPONENTS: Record<string, any> = {
+  [TaskRule.RULE_TYPE]: TaskRuleDetail,
+  ['TIME-OF-DAY']: TimeRuleDetail,
+  ['POMODORO']: PomodoroRuleDetail,
+  ['REMOTE']: RemoteRuleDetail
+}
 
-      name: '',
-      nameMode: TaskRule.nameTypes.text,
-      programName: '',
-      programMode: TaskRule.nameTypes.text,
-      unlocking: false,
-      loading: false,
-      locked: true,
-      blockDuration: 300,
-      hasChanged: false
-    }),
+const ICONS: Record<string, string> = {
+  [TaskRule.RULE_TYPE]: 'window-restore',
+  ['TIME-OF-DAY']: 'clock',
+  ['POMODORO']: 'stopwatch',
+  ['REMOTE']: 'qrcode'
+}
 
-    computed: {
-      hasPassword () {
-        return this.$store.getters.hasPassword
-      },
+const ruleType = computed(() => {
+  if (props.rule === null) { return null }
+  return (props.rule.constructor as typeof TaskRule).RULE_TYPE
+})
 
-      hideLock () {
-        console.log('PPP', this.$store.getters, this.isLocked)
-        return this.hasPassword && this.isLocked
-      },
+const contentComponent = computed(() => {
+  if (ruleType.value === null) { return null }
+  const component = CONTENT_COMPONENTS[ruleType.value]
+  if (!component) { throw new Error(`RULE TYPE UNKNOWN ${ruleType.value}`) }
+  return component
+})
 
-      iconName () {
-        if (this.rule === null) { return 'question' }
-        const ruleType = this.rule.constructor.RULE_TYPE
+const iconName = computed(() => ICONS[ruleType.value as string] || 'question')
 
-        if (ruleType === TaskRuleDetail.RULE_TYPE) {
-          return 'window-restore'
-        } else if (ruleType === TimeRuleDetail.RULE_TYPE) {
-          return 'clock'
-        } else if (ruleType === PomodoroRuleDetail.RULE_TYPE) {
-          return 'stopwatch'
-        } else if (ruleType === RemoteRuleDetail.RULE_TYPE) {
-          return 'qrcode'
-        } else {
-          return 'question'
-        }
-      },
+const saved = computed(() => (props.rule === null ? false : props.rule.saved))
 
-      ruleContentDetail () {
-        console.log('RULE-CONTENT', this.rule)
-        let componentName
+const isLocked = computed<boolean>(() => (props.rule === null ? false : props.rule.locked))
 
-        if (this.rule === null) { return null }
-        const ruleType = this.rule.constructor.RULE_TYPE
+const hideLock = ref(false)
 
-        if (ruleType === TaskRuleDetail.RULE_TYPE) {
-          componentName = Misc.getVarStringName({TaskRuleDetail})
-        } else if (ruleType === TimeRuleDetail.RULE_TYPE) {
-          componentName = Misc.getVarStringName({TimeRuleDetail})
-        } else if (ruleType === PomodoroRuleDetail.RULE_TYPE) {
-          componentName = Misc.getVarStringName({PomodoroRuleDetail})
-        } else if (ruleType === RemoteRuleDetail.RULE_TYPE) {
-          componentName = Misc.getVarStringName({RemoteRuleDetail})
-        } else {
-          throw new Error(`RULE TYPE UNKNOWN ${ruleType}`)
-        }
+const savable = computed(() => (
+  props.rule !== null &&
+  (ruleSavable.value || baseSavable.value) &&
+  !props.rule.locked &&
+  ruleValid.value &&
+  baseValid.value
+))
 
-        return componentName
-      },
+function onSavableUpdate (newRuleSavable: boolean, newRuleValid: boolean): void {
+  assert(typeof newRuleSavable === 'boolean')
+  assert(typeof newRuleValid === 'boolean')
+  ruleSavable.value = newRuleSavable
+  ruleValid.value = newRuleValid
+}
 
-      savable () {
-        if (this.rule === null) {
-          return false
-        }
-        console.log(
-          'DEATHH',
-          (this.ruleSavable || this.baseSavable),
-          (this.rule !== null),
-          this.ruleValid,
-          this.baseValid
-        )
+function deleteRule (): void {
+  if (!isLocked.value && props.rule !== null) {
+    emit('delete-rule', props.rule)
+  }
+}
 
-        return (
-          (this.ruleSavable || this.baseSavable) &&
-          !this.rule.locked &&
-          this.ruleValid &&
-          this.baseValid
-        )
-      },
+async function lock (): Promise<void> {
+  if (locked.value === false) {
+    unlocking.value = false
+    locked.value = true
+  } else if (isLocked.value === false) {
+    locked.value = false
+  }
 
-      saved () {
-        if (this.rule === null) { return false }
-        return this.rule.saved
-      },
-      isLocked () {
-        return this.getRuleLocked()
-      },
+  updateSavable()
+}
 
-      inputInvalid () {
-        return !this.validDuration()
-      }
-    },
+async function unlock (): Promise<void> {
+  if (props.rule === null) { return }
 
-    beforeDestroy () {
-      this.isDestroyed = true
-    },
+  if (!isLocked.value) {
+    unlocking.value = false
+    locked.value = !locked.value
+  } else if (unlocking.value === true) {
+    loading.value = true
+    await store.dispatch('relockRule', props.rule)
+    await Misc.sleepAsync(50)
+    loading.value = false
+    unlocking.value = false
+  } else {
+    loading.value = true
+    await store.dispatch('unlockRule', props.rule)
+    await Misc.sleepAsync(50)
+    loading.value = false
+    unlocking.value = true
+    locked.value = true
+  }
 
-    created () {
-      const self = this
-      console.log('MEH', self.isDestroyed);
+  updateSavable()
+}
 
-      (async () => {
-        while (!self.isDestroyed) {
-          await Misc.sleepAsync(100)
-          if (self.rule === null) { continue }
-          // console.log('UNLOCK WAITPRE', self.rule)
-          const ruleID = self.rule.getID()
-          // console.log('UNLOCK WAIT_GET', ruleID)
-          const unlockWait = self.$store.getters.getUnlockWait(ruleID)
-          if (unlockWait >= self.rule.lockTime) {
-            // console.log('UNLOCK RULE #1')
-            self.rule.unlock()
-          }
+function loadRule (rule: BaseRule | null): void {
+  if (rule === null) { return }
 
-          // console.log('GET CURRENT RULE BY ID')
-          // console.log('LATEST RULE_GET')
-          const latestRule = await self.$store.dispatch(
-            'safeGetRuleByID', ruleID
-          )
+  locked.value = isLocked.value
 
-          if ((self.rule !== null) && latestRule !== null) {
-            // ensure rule has not been deleted
-            if (self.rule.locked && !latestRule.locked) {
-              // console.log('UNLOCK RULE #2')
-              self.rule.unlock()
-              self.unlocking = false
-              self.locked = false
-            }
-          }
+  const unlockWaits: Record<string, number> = store.getters.unlockWaits
+  unlocking.value = Object.prototype.hasOwnProperty.call(unlockWaits, rule.ID)
+  updateSavable()
+}
 
-          await Misc.sleepAsync(100)
-        }
-      })()
-    },
+async function saveRule (): Promise<void> {
+  if (props.rule === null) { return }
 
-    methods: {
-      onSavableUpdate (ruleSavable, ruleValid) {
-        assert(typeof ruleSavable === 'boolean')
-        assert(typeof ruleValid === 'boolean')
-        this.ruleSavable = ruleSavable
-        this.ruleValid = ruleValid
-        // console.log('RULESAVE', ruleSavable)
-      },
-  
-      getRuleID () {
-        if (this.rule === null) { return null }
-        return this.rule.ID
-      },
-      getRuleLocked () {
-        if (this.rule === null) { return null }
-        return this.rule.locked
-      },
+  if (savable.value && contentDetail.value) {
+    loading.value = true
+    await contentDetail.value.saveRule()
+    if (locked.value) { props.rule.lock() }
+    props.rule.save()
+    updateSavable()
+    await store.dispatch('saveRule', props.rule)
+    loading.value = false
+  }
+}
 
-      deleteRule () {
-        console.log('EMIT DELETE')
-        if (!this.isLocked) {
-          this.$emit('delete-rule', this.rule)
-        }
-      },
+function updateSavable (): void {
+  if (props.rule === null) { return }
 
-      async lock () {
-        if (this.locked === false) {
-          this.unlocking = false
-          this.locked = true
-        } else if (this.isLocked === false) {
-          this.locked = false
-        }
+  const hasChanged = props.rule.hasChanged({ locked: locked.value })
+  baseSavable.value = hasChanged || !saved.value
+}
 
-        this.updateSavable()
-      },
+watch(() => props.rule, (rule) => {
+  loadRule(rule)
+  updateSavable()
+})
 
-      async unlock () {
-        console.log('UNLOCKING')
-        if (!this.isLocked) {
-          // rule was not locked, change icon to lock
-          this.unlocking = false
-          this.locked = !this.locked
-        } else if (this.unlocking === true) {
-          // was unlocking, changed to locked
-          this.loading = true
-          await this.$store.dispatch('relockRule', this.rule)
-          await Misc.sleepAsync(50)
-          this.loading = false
-          this.unlocking = false
-        } else {
-          // was not unlocking, show unlocking in transit
-          console.log('UNLOCK')
-          this.loading = true
-          await this.$store.dispatch('unlockRule', this.rule)
-          await Misc.sleepAsync(50)
-          this.loading = false
-          this.unlocking = true
-          this.locked = true
-        }
+onMounted(async () => {
+  loadRule(props.rule)
 
-        this.updateSavable()
-      },
+  while (!destroyed) {
+    await Misc.sleepAsync(100)
+    if (props.rule === null) { continue }
 
-      loadRule (rule) {
-        if (rule === null) { return }
-        this.locked = this.isLocked
+    const ruleID = props.rule.ID
+    const unlockWait: number = store.getters.getUnlockWait(ruleID)
+    if (unlockWait >= props.rule.lockTime) {
+      props.rule.unlock()
+    }
 
-        const unlockWaits = this.$store.getters.unlockWaits
-        const unlocking = unlockWaits.hasOwnProperty(this.rule.ID)
-        this.unlocking = unlocking
-        this.updateSavable()
-      },
+    const latestRule: BaseRule | null = await store.dispatch('safeGetRuleByID', ruleID)
 
-      async saveRule () {
-        if (this.rule === null) { return }
-
-        if (this.savable) {
-          this.loading = true
-          await this.$refs.ruleContentDetail.saveRule()
-          if (this.locked) { this.rule.lock() }
-          this.rule.save()
-          this.updateSavable()
-          await this.$store.dispatch('saveRule', this.rule)
-          this.loading = false
-        }
-      },
-
-      updateSavable () {
-        const self = this
-        if (self.rule === null) { return false }
-
-        const newRuleInfo = { locked: self.locked }
-        // console.log('RINFO', newRuleInfo)
-        const hasChanged = self.rule.hasChanged(newRuleInfo)
-
-        // rule initially saved or changed
-        console.log('BASE-CHANGE', hasChanged, !self.saved)
-        self.baseSavable = (hasChanged || !self.saved)
-        console.log('BASE-SAVABLE', self.baseSavable)
-      }
-    },
-
-    watch: {
-      rule (newRule, oldRule) {
-        console.log('RDETAIL', newRule)
-        this.loadRule(newRule)
-        this.updateSavable()
-      },
-
-      name () {
-        this.updateSavable()
-      },
-      programName () {
-        this.updateSavable()
-      },
-      blockDuration () {
-        this.updateSavable()
-      }
-    },
-
-    mounted () {
-      this.loadRule(this.rule)
-    },
-
-    components: {
-      PomodoroRuleDetail,
-      TaskRuleDetail,
-      TimeRuleDetail,
-      RemoteRuleDetail
-    },
-
-    props: {
-      rule: {
-        type: null,
-        default: null
+    if (props.rule !== null && latestRule !== null) {
+      // the rule was unlocked in the background (or deleted)
+      if (props.rule.locked && !latestRule.locked) {
+        props.rule.unlock()
+        unlocking.value = false
+        locked.value = false
       }
     }
+
+    await Misc.sleepAsync(100)
   }
+})
+
+onBeforeUnmount(() => { destroyed = true })
+
+defineExpose({ savable })
 </script>
 
 <style lang="scss">

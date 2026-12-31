@@ -9,11 +9,22 @@ const { runApp } = require('../runner')
 const seed = require('../seed')
 
 const SCENARIO = `
-  const vm = document.querySelector('#app').__vue__
+  const vm = {
+    $store: document.querySelector('#app').__vue_app__.config.globalProperties.$store
+  }
   const tabs = Array.from(document.querySelectorAll('.tabs a'))
 
   tabs[1].click()
   await new Promise(resolve => setTimeout(resolve, 2000))
+
+  const addButton = document.querySelector('#add-button')
+  if (addButton) {
+    addButton.click()
+    // let the menu finish rendering before reading the labels
+    await new Promise(resolve => setTimeout(resolve, 1000))
+  }
+  const options = Array.from(document.querySelectorAll('.dropdown-option'))
+    .map(el => el.textContent.replace(/\\s+/g, ' ').trim())
 
   const rules = vm.$store.state.state.rules.map(rule => ({
     id: rule.ID,
@@ -23,9 +34,11 @@ const SCENARIO = `
 
   return {
     rules,
+    options,
     cards: document.querySelectorAll('div.wrapper div.names, div.wrapper .names').length,
     text: document.querySelector('#app').textContent.replace(/\\s+/g, ' ').trim(),
-    allowances: vm.$store.state.state.blockAllowances
+    // vuex state is a reactive proxy, which can not cross the process boundary
+    allowances: JSON.parse(JSON.stringify(vm.$store.state.state.blockAllowances))
   }
 `
 
@@ -81,12 +94,17 @@ describe('Persistence', function () {
     expect(result.scenario.cards).to.equal(2)
     expect(result.scenario.text).to.contain('Visual Studio Code')
     expect(result.scenario.text).to.contain('Firefox')
-    expect(result.scenario.text).to.contain('Block Program')
+
+    // the add menu offers every rule type
+    expect(result.scenario.options).to.deep.equal([
+      'Block Program', 'Time-of-day access', 'Pomodoro', 'Remote allowance'
+    ])
   })
 
   it('keeps the stored allowances', () => {
     // the running app keeps accruing allowance for the enabled rule
     const allowance = result.scenario.allowances['persisted-allowance']
+    expect(allowance, JSON.stringify(result.scenario.allowances)).to.be.a('number')
     expect(allowance).to.be.at.least(600)
     expect(allowance).to.be.below(700)
   })

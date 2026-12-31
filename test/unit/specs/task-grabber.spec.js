@@ -1,7 +1,7 @@
 import { loadWithMocks, forget } from '../helpers/modules'
 
-const GRABBER = '@/components/TaskGrabber.js'
-const TASKY = '@/components/tasky.js'
+const GRABBER = '@/components/TaskGrabber'
+const TASKY = '@/components/tasky'
 
 const remoteStub = (pids) => ({
   getCurrentWebContents: () => ({ getOSProcessId: () => pids.webContents }),
