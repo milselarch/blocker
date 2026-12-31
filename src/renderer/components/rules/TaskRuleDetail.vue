@@ -1,27 +1,33 @@
 <template>
   <div class="task-edit">
-    <EditInlineMode
+    <EditInlineMode 
       id="program"
       title="Program"
       v-model="name"
+      ref="nameEdit"
+      v-on:mode-change="changeNameMode"
       :mode="nameMode"
-      @mode-change="changeNameMode"
     />
     <EditInlineMode
       id="title"
       title="Window Title"
       v-model="programName"
+      ref="programEdit"
+      v-on:mode-change="changeProgramMode"
       :mode="programMode"
-      @mode-change="changeProgramMode"
     />
 
     <input
       id="duration"
       class="text-input"
       v-model="blockDuration"
-      :class="{ invalid: inputInvalid }"
+      v-bind:class = "{
+        invalid: inputInvalid
+      }"
     />
-    <p id="duration-label">Block duration (seconds)</p>
+    <p id="duration-label">
+      Block duration (seconds)
+    </p>
 
     <div class="allowance-wrapper">
       <input
@@ -29,255 +35,372 @@
         class="text-input"
         :disabled="!enableAllowance"
         v-model="maxAllowance"
-        :class="{ invalid: maxInvalid, enabled: enableAllowance }"
+        v-bind:class = "{
+          invalid: maxInvalid,
+          enabled: enableAllowance
+        }"
       />
-      <p class="input-label">Max cummulative allowance (seconds)</p>
+      <p class="input-label">
+        Max cummulative allowance (seconds)
+      </p>
 
       <input
         id="allowance-input"
         class="text-input"
         :disabled="!enableAllowance"
         v-model="dailyAllowance"
-        :class="{ invalid: dailyInvalid, enabled: enableAllowance }"
+        v-bind:class = "{
+          invalid: dailyInvalid,
+          enabled: enableAllowance
+        }"
       />
-      <p class="input-label">Daily allowance (seconds)</p>
+      <p class="input-label">
+        Daily allowance (seconds)
+      </p>
     </div>
 
-    <CheckboxButton
-      id="usage-checkbox"
-      v-model="trackActiveUsage"
+    <b-checkbox-button
+      v-model="checkboxGroup"
+      :value="trackActiveUsage"
       :disabled="!enableAllowance"
-      @update:model-value="changeCheckbox"
+      native-value="trackActiveUsage"
+      @input="changeCheckbox"
+      id="usage-checkbox"
+      type="is-info"
     >
-      <span :class="{ selected: trackActive }" class="label">
+      <span 
+        v-bind:class = "{ selected: trackActive }"
+        class="label"
+      >
         Only track active usage
       </span>
-    </CheckboxButton>
+    </b-checkbox-button>
 
-    <ProgressBar id="progress" :value="progressPercentage" size="is-medium" show-value>
-      <span>{{ progressMessage }}</span>
-    </ProgressBar>
+    <b-progress
+      id="progress" :value="progressPercentage"
+      size="is-medium" show-value
+    >
+      <span> {{ progressMessage }} </span>
+    </b-progress>
 
     <div class="toggle-allowance">
-      <SwitchToggle
-        id="switch"
-        v-model="enableAllowance"
-        :rounded="false"
-        @update:model-value="onEnableAllowanceChange"
+      <b-switch
+        id="switch" v-model="enableAllowance"
+        :rounded="false" @input="onEnableAllowanceChange"
       >
-        <p id="allowance-status" :class="{ enabled: enableAllowance }">
+        <p
+          id="allowance-status"
+          v-bind:class = "{enabled: enableAllowance}"
+        >
           {{ allowanceStatus }}
         </p>
-      </SwitchToggle>
+      </b-switch>
     </div>
+
+    <!--
+    <p> {{ blocks }} <p/> 
+    <p> {{ progressMessage }} </p>
+    -->
   </div>
 </template>
 
-<script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useStore } from 'vuex'
-import Misc from '@/misc'
-import CheckboxButton from '@/components/ui/CheckboxButton.vue'
-import ProgressBar from '@/components/ui/ProgressBar.vue'
-import SwitchToggle from '@/components/ui/SwitchToggle.vue'
-import EditInlineMode from './EditInlineMode.vue'
-import TaskRule from './TaskRule'
-import type { PatternType } from './TaskRule'
+<script>
+  import './modes/HighlightModes.js'
+  import EditInlineMode from './EditInlineMode'
+  // require styles
+  import Misc from '@/misc.js'
+  import TaskRule from './TaskRule'
+  import { setTimeout } from 'timers'
 
-const props = withDefaults(defineProps<{
-  rule: TaskRule | null
-  baseSavable?: boolean
-}>(), {
-  baseSavable: false
-})
+  const ACTIVE_USAGE = 'trackActiveUsage'
 
-const emit = defineEmits<{
-  (event: 'savableUpdate', ruleSavable: boolean, ruleValid: boolean): void
-}>()
-
-const store = useStore()
-
-const name = ref('')
-const nameMode = ref<PatternType>('text')
-const programName = ref('')
-const programMode = ref<PatternType>('text')
-const blockDuration = ref<number | string>(300)
-const trackActiveUsage = ref(false)
-const dailyAllowance = ref<number | string>(1800)
-const maxAllowance = ref<number | string>(3600)
-const enableAllowance = ref(false)
-const allowanceLeft = ref(0)
-const ruleValid = ref(false)
-const ruleSavable = ref(false)
-
-let destroyed = false
-let currentRule: TaskRule | null = null
-
-const trackActive = computed(() => trackActiveUsage.value)
-
-const savable = computed(() => ruleSavable.value || props.baseSavable)
-
-const inputInvalid = computed(() => !validDuration(blockDuration.value))
-const allowanceInvalid = computed(() => Number(dailyAllowance.value) > Number(maxAllowance.value))
-const dailyInvalid = computed(() => (
-  !validDuration(dailyAllowance.value) ||
-  Number(dailyAllowance.value) <= 0 ||
-  allowanceInvalid.value
-))
-const maxInvalid = computed(() => (
-  !validDuration(maxAllowance.value) ||
-  Number(maxAllowance.value) <= 0 ||
-  allowanceInvalid.value
-))
-
-const nameInputValid = computed(() => inputValid(name.value, nameMode.value))
-const programInputValid = computed(() => inputValid(programName.value, programMode.value))
-
-const progressPercentage = computed(() => {
-  if (currentRule === null) { return 0 }
-  return (100 * allowanceLeft.value) / currentRule.maxAllowance
-})
-
-const progressMessage = computed(() => {
-  if (currentRule === null) { return 'loading...' }
-  return `${Number.parseInt(String(allowanceLeft.value))} / ${currentRule.maxAllowance}`
-})
-
-const allowanceStatus = computed(() => (
-  enableAllowance.value ? 'Allowance enabled' : 'Allowance disabled'
-))
-
-function validDuration (value: number | string | undefined): boolean {
-  const target = value === undefined ? blockDuration.value : value
-  return String(target).match(/^[0-9]+$/) !== null
-}
-
-function inputValid (value: string, mode: PatternType): boolean {
-  if (mode !== 'regex') { return true }
-
-  try {
-    // eslint-disable-next-line no-new
-    new RegExp(value)
-    return true
-  } catch (err) {
-    if ((err as Error).name !== 'SyntaxError') { throw err }
-    return false
-  }
-}
-
-function changeCheckbox (): void {
-  updateSavable()
-}
-
-function changeNameMode (mode: string): void {
-  nameMode.value = mode as PatternType
-  updateSavable()
-}
-
-function changeProgramMode (mode: string): void {
-  programMode.value = mode as PatternType
-  updateSavable()
-}
-
-function onEnableAllowanceChange (value: boolean): void {
-  enableAllowance.value = value
-  if (!value) { trackActiveUsage.value = false }
-  updateSavable()
-}
-
-function loadRule (rule: TaskRule | null): void {
-  if (rule === null) { return }
-
-  name.value = rule.name
-  nameMode.value = rule.nameType
-  programName.value = rule.programName
-  programMode.value = rule.programType
-  blockDuration.value = rule.blockDuration
-  trackActiveUsage.value = rule.onlyActiveUsage
-  dailyAllowance.value = rule.dailyAllowance
-  maxAllowance.value = rule.maxAllowance
-  enableAllowance.value = rule.enableAllowance
-  currentRule = rule
-}
-
-async function saveRule (): Promise<void> {
-  if (currentRule === null) { return }
-
-  const changedAllowance = currentRule.hasChanged({
-    dailyAllowance: Number(dailyAllowance.value),
-    enableAllowance: enableAllowance.value,
-    maxAllowance: Number(maxAllowance.value)
+  setTimeout(() => {
+    console.log(Misc)
   })
 
-  // the allowance has to be compared BEFORE it is overwritten, otherwise
-  // hasChanged() is always false
-  currentRule.setName(name.value, nameMode.value)
-  currentRule.setProgram(programName.value, programMode.value)
-  currentRule.setBlockDuration(Number(blockDuration.value))
+  export default {
+    name: 'task-rule-detail',
+    RULE_TYPE: TaskRule.RULE_TYPE,
 
-  currentRule.setOnlyActiveUsage(trackActive.value)
-  currentRule.setEnableAllowance(enableAllowance.value)
-  currentRule.setDailyAllowance(parseInt(String(dailyAllowance.value), 10))
-  currentRule.setMaxAllowance(parseInt(String(maxAllowance.value), 10))
-  updateSavable()
+    data: () => ({
+      dailyAllowance: 600,
+      maxAllowance: 7200,
+      enableAllowance: false,
+      trackActiveUsage: false,
 
-  if (changedAllowance || !currentRule.saved) {
-    store.commit('resetAllowance', currentRule)
-  }
-}
+      checkboxGroup: [],
+      allowanceLeft: 0,
 
-function updateSavable (): void {
-  const rule = currentRule
-  let hasChanged = false
+      isDestroyed: false,
+      ruleSavable: false,
+      ruleValid: false,
 
-  if (rule instanceof TaskRule) {
-    hasChanged = rule.hasChanged({
-      name: name.value,
-      nameType: nameMode.value,
-      programName: programName.value,
-      programType: programMode.value,
-      blockDuration: Number.parseInt(String(blockDuration.value), 10),
+      name: '',
+      nameMode: TaskRule.nameTypes.text,
+      programName: '',
+      programMode: TaskRule.nameTypes.text,
+      blockDuration: 300,
+      hasChanged: false
+    }),
 
-      onlyActiveUsage: trackActive.value,
-      enableAllowance: enableAllowance.value,
-      dailyAllowance: Number.parseInt(String(dailyAllowance.value), 10),
-      maxAllowance: Number.parseInt(String(maxAllowance.value), 10)
-    })
-  }
+    computed: {
+      savable () {
+        return this.ruleSavable || this.baseSavable
+      },
 
-  ruleValid.value = (
-    validDuration(blockDuration.value) &&
-    nameInputValid.value &&
-    programInputValid.value
-  )
+      trackActive () {
+        return this.checkboxGroup.indexOf(ACTIVE_USAGE) > -1
+      },
 
-  ruleSavable.value = hasChanged && ruleValid.value
-  emit('savableUpdate', ruleSavable.value, ruleValid.value)
-}
+      blocks () {
+        return JSON.stringify(this.$store.getters.blockAllowances)
+      },
 
-watch(() => props.rule, (rule) => {
-  loadRule(rule)
-  updateSavable()
-})
+      progressPercentage () {
+        if (this.rule === null) { return 0 }
 
-watch([name, programName, blockDuration, enableAllowance, dailyAllowance, maxAllowance], () => {
-  updateSavable()
-})
+        const maxAllowance = this.rule.maxAllowance
+        return 100 * this.allowanceLeft / maxAllowance
+      },
 
-onMounted(async () => {
-  loadRule(props.rule)
+      progressMessage () {
+        if (this.rule === null) { return 'loading...' }
+        const allowanceLeft = Number.parseInt(this.allowanceLeft)
+        const maxAllowance = this.rule.maxAllowance
+        // console.log('MAX ALLOWANCE', maxAllowance)
+        return `${allowanceLeft} / ${maxAllowance}`
+      },
 
-  while (!destroyed) {
-    if (currentRule !== null) {
-      allowanceLeft.value = store.getters.getAllowanceLeft(currentRule.getID())
+      allowanceStatus () {
+        if (this.enableAllowance) {
+          return 'Allowance enabled'
+        } else {
+          return 'Allowance disabled'
+        }
+      },
+
+      inputInvalid () {
+        return !this.validDuration()
+      },
+
+      allowanceInvalid () {
+        return (
+          this.dailyAllowance > this.maxAllowance
+        )
+      },
+      dailyInvalid () {
+        return (
+          !this.validDuration(this.dailyAllowance) ||
+          this.dailyAllowance <= 0 ||
+          this.allowanceInvalid
+        )
+      },
+      maxInvalid () {
+        return (
+          !this.validDuration(this.maxAllowance) ||
+          this.maxAllowance <= 0 ||
+          this.allowanceInvalid
+        )
+      },
+
+      nameInputValid () {
+        return this.inputValid(this.name, this.nameMode)
+      },
+      programInputValid () {
+        return this.inputValid(this.programName, this.programMode)
+      }
+    },
+
+    beforeDestroy () {
+      this.isDestroyed = true
+    },
+
+    created () {},
+
+    mounted () {
+      const self = this
+      self.loadRule(self.rule);
+
+      (async () => {
+        while (!self.isDestroyed) {
+          const ruleID = self.rule.getID()
+          self.allowanceLeft = self.$store.getters.getAllowanceLeft(ruleID)
+          await Misc.sleepAsync(250)
+        }
+      })()
+    },
+
+    methods: {
+      onEnableAllowanceChange (value) {
+        if (!value) {
+          this.checkboxGroup = []
+        }
+      },
+
+      inputValid (value, mode) {
+        let test = true
+
+        if (mode === 'regex') {
+          try {
+            value = new RegExp(value)
+            console.log('VALUD OK REGEX')
+          } catch (err) {
+            if (err.name !== 'SyntaxError') {
+              throw err
+            } else {
+              test = false
+            }
+          }
+        }
+
+        return test
+      },
+
+      changeCheckbox (value) {
+        this.updateSavable()
+      },
+
+      validDuration (value) {
+        if (value === undefined) {
+          value = this.blockDuration
+        }
+
+        const match = String(value).match(/^[0-9]+$/)
+        return match !== null
+      },
+
+      changeNameMode (nameMode) {
+        this.nameMode = nameMode
+        // console.log('CGNAGEMODE N', nameMode)
+        this.updateSavable()
+      },
+      changeProgramMode (programMode) {
+        this.programMode = programMode
+        // console.log('CGNAGEMODE P', programMode)
+        this.updateSavable()
+      },
+
+      loadRule (rule) {
+        if (rule === null) {
+          // console.log('NULL RULE')
+          return
+        }
+
+        // console.log('LOAD RULE', rule)
+
+        this.name = rule.name
+        this.nameMode = rule.nameType
+        this.programName = rule.programName
+        this.programMode = rule.programType
+        this.blockDuration = rule.blockDuration
+
+        this.trackActiveUsage = rule.onlyActiveUsage
+        this.dailyAllowance = rule.dailyAllowance
+        this.maxAllowance = rule.maxAllowance
+        this.enableAllowance = rule.enableAllowance
+        this.rule = rule
+
+        this.checkboxGroup = []
+        if (this.trackActiveUsage) {
+          this.checkboxGroup.push(ACTIVE_USAGE)
+        }
+
+        this.$refs.nameEdit.$forceUpdate()
+        this.$refs.programEdit.$forceUpdate()
+      },
+
+      async saveRule () {
+        const changedAllowance = this.rule.hasChanged({
+          dailyAllowance: this.dailyAllowance,
+          enableAllowance: this.enableAllowance,
+          maxAllowance: this.maxAllowance
+        })
+
+        // we have to check if the allowance has been changed
+        // BEFORE saving the allowance, otherwise, changeAllowance
+        // will always return false
+
+        console.log('CHANGED ALLOWANCE', changedAllowance)
+        this.rule.setName(this.name, this.nameMode)
+        this.rule.setProgram(this.programName, this.programMode)
+        this.rule.setBlockDuration(this.blockDuration)
+
+        this.rule.setOnlyActiveUsage(this.trackActive)
+        this.rule.setEnableAllowance(this.enableAllowance)
+        this.rule.setDailyAllowance(parseInt(this.dailyAllowance))
+        this.rule.setMaxAllowance(parseInt(this.maxAllowance))
+        this.updateSavable()
+
+        if (changedAllowance) {
+          console.log('RESET ALLOWANCE', this.rule.getID())
+          this.$store.commit('resetAllowance', this.rule)
+        }
+      },
+
+      updateSavable () {
+        const self = this
+        let hasChanged = false
+
+        if (self.rule instanceof TaskRule) {
+          // console.log('SELFRULE', self.rule)
+          const newRuleInfo = {
+            name: self.name,
+            nameType: self.nameMode,
+            programName: self.programName,
+            programType: self.programMode,
+            blockDuration: parseInt(self.blockDuration),
+
+            onlyActiveUsage: self.trackActive,
+            enableAllowance: self.enableAllowance,
+            dailyAllowance: parseInt(self.dailyAllowance),
+            maxAllowance: parseInt(self.maxAllowance)
+          }
+
+          console.log('RINFO', newRuleInfo)
+          hasChanged = self.rule.hasChanged(newRuleInfo)
+        }
+
+        self.ruleValid = (
+          self.validDuration() &&
+          self.nameInputValid &&
+          self.programInputValid
+        )
+
+        self.ruleSavable = hasChanged && self.ruleValid
+        this.$emit('savableUpdate', self.ruleSavable, self.ruleValid)
+      }
+    },
+
+    watch: {
+      rule (newRule, oldRule) {
+        console.log('RDETAIL', newRule)
+        this.loadRule(newRule)
+        this.updateSavable()
+      },
+
+      name () { this.updateSavable() },
+      programName () { this.updateSavable() },
+      blockDuration () { this.updateSavable() },
+      enableAllowance () { this.updateSavable() },
+      dailyAllowance () { this.updateSavable() },
+      maxAllowance () { this.updateSavable() }
+    },
+
+    components: {
+      EditInlineMode
+    },
+
+    props: {
+      baseSavable: {
+        type: Boolean,
+        default: false
+      },
+      rule: {
+        type: null,
+        default: null
+      }
     }
-    await Misc.sleepAsync(250)
   }
-})
-
-onBeforeUnmount(() => { destroyed = true })
-
-defineExpose({ saveRule, savable })
 </script>
 
 <style lang="scss" scoped>

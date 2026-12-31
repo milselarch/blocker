@@ -1,4 +1,4 @@
-import Misc from '@/misc'
+import Misc from '@/misc.js'
 
 describe('misc.js', () => {
   it('counts words', () => {

@@ -1,26 +1,56 @@
 <template>
-  <div class="names" :class="{ active: ruledata === activerule }">
+  <div
+    class="names"
+    v-bind:class="{
+      active: ruledata === activerule
+    }"
+  >
     <p>{{ timeRange }}</p>
     <p>{{ startWait }}</p>
   </div>
 </template>
 
-<script setup lang="ts">
-import { computed } from 'vue'
-import type TimeRule from './TimeRule'
+<script>
+  import Misc from '@/misc.js'
+  import EditInline from './EditInline'
+  import { setTimeout } from 'timers'
+  import TimeRule from './TimeRule'
 
-const props = defineProps<{
-  ruledata: TimeRule
-  activerule: TimeRule | null
-}>()
+  setTimeout(() => {
+    console.log(Misc)
+  })
 
-const startWait = computed(() => `${props.ruledata.startWait}s`)
+  export default {
+    name: 'time-rule-card',
 
-const timeRange = computed(() => {
-  const start = props.ruledata.getMomentStart().format('hh:mm A')
-  const end = props.ruledata.getMomentEnd().format('hh:mm A')
-  return `${start} — ${end}`
-})
+    computed: {
+      startWait () {
+        if (this.ruledata === undefined) { return 'meh' }
+        return `${this.ruledata.startWait}s`
+      },
+      timeRange () {
+        if (this.ruledata === undefined) { return 'meh' }
+        const start = this.ruledata.getMomentStart().format('hh:mm A')
+        const end = this.ruledata.getMomentEnd().format('hh:mm A')
+        return `${start} — ${end}`
+      }
+    },
+
+    beforeDestroy () {
+      this.isDestroyed = true
+    },
+
+    methods: {},
+
+    props: {
+      ruledata: new TimeRule({}),
+      activerule: null
+    },
+
+    components: {
+      EditInline
+    }
+  }
 </script>
 
 <style lang="scss" scoped>

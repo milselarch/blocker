@@ -1,11 +1,11 @@
 import moment from 'moment'
 
-import BaseRule from '@/components/rules/BaseRule'
-import TaskRule from '@/components/rules/TaskRule'
-import TimeRule from '@/components/rules/TimeRule'
-import PomodoroRule from '@/components/rules/PomodoroRule'
-import RemoteRule from '@/components/rules/RemoteRule'
-import RuleMaker from '@/components/rules/RuleMaker'
+import BaseRule from '@/components/rules/BaseRule.js'
+import TaskRule from '@/components/rules/TaskRule.js'
+import TimeRule from '@/components/rules/TimeRule.js'
+import PomodoroRule from '@/components/rules/PomodoroRule.js'
+import RemoteRule from '@/components/rules/RemoteRule.js'
+import RuleMaker from '@/components/rules/RuleMaker.js'
 import BLOCK_STATES from '@/components/blockStates'
 
 describe('BaseRule', () => {

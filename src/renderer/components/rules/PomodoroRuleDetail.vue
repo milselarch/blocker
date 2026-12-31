@@ -4,7 +4,9 @@
       id="Duration"
       class="num-input"
       v-model="duration"
-      :class="{ invalid: !isValidInt(duration) }"
+      v-bind:class = "{
+        invalid: !isValidInt(duration)
+      }"
     />
     <p class="header" id="duration-label">Pomodoro duration (min)</p>
 
@@ -12,7 +14,9 @@
       id="Short Break Duration"
       class="num-input"
       v-model="shortBreak"
-      :class="{ invalid: !isValidInt(shortBreak) }"
+      v-bind:class = "{
+        invalid: !isValidInt(shortBreak)
+      }"
     />
     <p class="header" id="duration-label">Short break duration (min)</p>
 
@@ -20,7 +24,9 @@
       id="Long Break Duration"
       class="num-input"
       v-model="longBreak"
-      :class="{ invalid: !isValidInt(longBreak) }"
+      v-bind:class = "{
+        invalid: !isValidInt(longBreak)
+      }"
     />
     <p class="header" id="duration-label">Long break duration (min)</p>
 
@@ -28,118 +34,208 @@
       id="duration"
       class="num-input"
       v-model="blockDuration"
-      :class="{ invalid: !isValidInt(blockDuration) }"
+      v-bind:class = "{
+        invalid: !isValidInt(blockDuration)
+      }"
     />
     <p class="header" id="duration-label">Block duration (sec)</p>
 
-    <CheckboxInput
+    <b-checkbox
+      v-model="checkboxGroup"
+      :value="optIn"
+      native-value="optIn"
+      @input="onOptInChange"
       id="usage-checkbox"
-      v-model="optIn"
-      @update:model-value="onOptInChange"
+      type="is-info"
     >
-      <span class="label">Make Pomodoros opt-in</span>
-    </CheckboxInput>
-
-    <p class="header" id="pomodoro-title">{{ pomodoroTitle }}</p>
+      <span class="label">
+        Make Pomodoros opt-in
+      </span>
+      
+    </b-checkbox>
+  
+    <p class="header" id="pomodoro-title"> {{ pomodoroTitle }} </p>
   </div>
 </template>
 
-<script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { useStore } from 'vuex'
-import CheckboxInput from '@/components/ui/CheckboxInput.vue'
-import PomodoroRule from './PomodoroRule'
+<script>
+  import './modes/HighlightModes.js'
+  import EditInlineMode from './EditInlineMode'
+  // require styles
+  import Misc from '@/misc.js'
+  import { setTimeout } from 'timers'
+  import PomodoroRule from './PomodoroRule'
 
-const props = withDefaults(defineProps<{
-  rule: PomodoroRule | null
-  baseSavable?: boolean
-}>(), {
-  baseSavable: false
-})
-
-const emit = defineEmits<{
-  (event: 'savableUpdate', ruleSavable: boolean, ruleValid: boolean): void
-}>()
-
-const store = useStore()
-
-const duration = ref<number | string>(25)
-const shortBreak = ref<number | string>(6)
-const longBreak = ref<number | string>(15)
-const blockDuration = ref<number | string>(300)
-const optIn = ref(false)
-const ruleValid = ref(false)
-const ruleSavable = ref(false)
-
-let currentRule: PomodoroRule | null = null
-
-const pomodoroTitle = computed(() => store.getters.pomodoroTitle)
-const savable = computed(() => ruleSavable.value || props.baseSavable)
-
-function isValidInt (value: number | string): boolean {
-  return String(value).match(/^[0-9]+$/) !== null
-}
-
-function onOptInChange (): void {
-  updateSavable()
-}
-
-function loadRule (rule: PomodoroRule | null): void {
-  if (rule === null) { return }
-
-  optIn.value = rule.optIn
-  duration.value = rule.duration
-  shortBreak.value = rule.shortBreak
-  longBreak.value = rule.longBreak
-  currentRule = rule
-}
-
-async function saveRule (): Promise<void> {
-  if (currentRule === null) { return }
-
-  currentRule.setOptIn(optIn.value)
-  currentRule.setDuration(parseInt(String(duration.value), 10))
-  currentRule.setShortBreak(parseInt(String(shortBreak.value), 10))
-  currentRule.setLongBreak(parseInt(String(longBreak.value), 10))
-  currentRule.setBlockDuration(parseInt(String(blockDuration.value), 10))
-  updateSavable()
-}
-
-function updateSavable (): void {
-  if (currentRule === null) { return }
-
-  const hasChanged = currentRule.hasChanged({
-    optIn: optIn.value,
-    duration: parseInt(String(duration.value), 10),
-    shortBreak: parseInt(String(shortBreak.value), 10),
-    longBreak: parseInt(String(longBreak.value), 10),
-    blockDuration: parseInt(String(blockDuration.value), 10)
+  setTimeout(() => {
+    console.log(Misc)
   })
 
-  ruleValid.value = (
-    isValidInt(duration.value) &&
-    isValidInt(shortBreak.value) &&
-    isValidInt(longBreak.value) &&
-    isValidInt(blockDuration.value)
-  )
+  export default {
+    name: 'pomodoro-rule-detail',
+    RULE_TYPE: PomodoroRule.RULE_TYPE,
 
-  ruleSavable.value = hasChanged && ruleValid.value
-  emit('savableUpdate', ruleSavable.value, ruleValid.value)
-}
+    data: () => ({
+      ruleSavable: false,
+      ruleValid: false,
+      checkboxGroup: [],
+      optIn: false,
 
-watch(() => props.rule, (rule) => {
-  loadRule(rule)
-  updateSavable()
-})
+      duration: 25,
+      shortBreak: 6,
+      longBreak: 15,
+      blockDuration: 300
+    }),
 
-watch([duration, shortBreak, longBreak, blockDuration, optIn], () => updateSavable())
+    computed: {
+      pomodoroTitle () {
+        return this.$store.getters.pomodoroTitle
+      },
 
-onMounted(() => {
-  loadRule(props.rule)
-  updateSavable()
-})
+      savable () {
+        return this.ruleSavable || this.baseSavable
+      },
 
-defineExpose({ saveRule, savable })
+      blockDurationInvalid () {
+        return !this.isValidInt(this.blockDuration)
+      },
+
+      isOptedIn () {
+        return this.checkboxGroup.length > 0
+      }
+    },
+
+    beforeDestroy () {
+      this.isDestroyed = true
+    },
+
+    created () {},
+
+    methods: {
+      onOptInChange (value) {
+        this.updateSavable()
+      },
+
+      inputValid (value, mode) {
+        let test = true
+
+        if (mode === 'regex') {
+          try {
+            test = new RegExp(value)
+            console.log('VALUD OK REGEX')
+          } catch (err) {
+            if (err.name !== 'SyntaxError') {
+              throw err
+            } else {
+              test = false
+            }
+          }
+        }
+
+        return test
+      },
+
+      isValidInt (string) {
+        const match = String(string).match(/^[0-9]+$/)
+        return match !== null
+      },
+
+      loadRule (rule) {
+        if (rule === null) {
+          // console.log('NULL RULE')
+          return
+        }
+
+        // console.log('LOAD RULE', rule)
+
+        if (rule.optIn) {
+          this.checkboxGroup = ['optIn']
+        } else {
+          this.checkboxGroup = []
+        }
+
+        this.duration = rule.duration
+        this.shortBreak = rule.shortBreak
+        this.longBreak = rule.longBreak
+      },
+
+      async saveRule () {
+        this.rule.setOptIn(this.isOptedIn)
+        this.rule.setDuration(parseInt(this.duration))
+        this.rule.setShortBreak(parseInt(this.shortBreak))
+        this.rule.setLongBreak(parseInt(this.longBreak))
+        this.updateSavable()
+      },
+
+      updateSavable () {
+        const self = this
+        let hasChanged = false
+
+        if (self.rule instanceof PomodoroRule) {
+          // console.log('SELFRULE', self.rule)
+          const newRuleInfo = {
+            optIn: self.isOptedIn,
+            duration: parseInt(self.duration),
+            shortBreak: parseInt(self.shortBreak),
+            longBreak: parseInt(self.longBreak),
+            blockDuration: parseInt(self.blockDuration)
+          }
+
+          // console.log('RINFO', newRuleInfo)
+          hasChanged = self.rule.hasChanged(newRuleInfo)
+        }
+
+        self.ruleValid = (
+          self.isValidInt(self.duration) &&
+          self.isValidInt(self.shortBreak) &&
+          self.isValidInt(self.longBreak) &&
+          self.isValidInt(self.blockDuration)
+        )
+
+        self.ruleSavable = hasChanged && self.ruleValid
+        this.$emit('savableUpdate', self.ruleSavable, self.ruleValid)
+      }
+    },
+
+    watch: {
+      rule (newRule, oldRule) {
+        console.log('RDETAIL', newRule)
+        this.loadRule(newRule)
+        this.updateSavable()
+      },
+
+      duration () {
+        this.updateSavable()
+      },
+      shortBreak () {
+        this.updateSavable()
+      },
+      longBreak () {
+        this.updateSavable()
+      },
+      blockDuration () {
+        this.updateSavable()
+      }
+    },
+
+    mounted () {
+      this.loadRule(this.rule)
+    },
+
+    components: {
+      EditInlineMode
+    },
+
+    props: {
+      baseSavable: {
+        type: Boolean,
+        default: false
+      },
+      rule: {
+        type: null,
+        default: null
+      }
+    }
+  }
 </script>
 
 <style lang="scss" scoped>

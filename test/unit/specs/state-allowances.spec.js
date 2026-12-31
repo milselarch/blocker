@@ -1,5 +1,5 @@
-import TaskRule from '@/components/rules/TaskRule'
-import TimeRule from '@/components/rules/TimeRule'
+import TaskRule from '@/components/rules/TaskRule.js'
+import TimeRule from '@/components/rules/TimeRule.js'
 import { makeStore } from '../helpers/store'
 
 const taskRule = (overrides = {}) => new TaskRule({

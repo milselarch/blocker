@@ -1,7 +1,7 @@
 import path from 'path'
 import { loadWithMocks, forget } from '../helpers/modules'
 
-const MAIN = path.join(__dirname, '../../../src/main/index.ts')
+const MAIN = path.join(__dirname, '../../../src/main/index.js')
 const REMOTE_MAIN = '@electron/remote/main'
 
 function makeElectronStub () {

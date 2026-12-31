@@ -15,10 +15,7 @@ const { VueLoaderPlugin } = require('vue-loader')
  * Node modules that must be bundled by webpack instead of being left as
  * runtime `require()` calls (see `externals` below).
  */
-// bundled instead of externalised: they must share the single vue runtime copy
-// that ships inside renderer.js (an external vue-router would require vue from
-// node_modules and get a second copy, breaking provide/inject)
-const whiteListedModules = ['vue', 'vue-router', 'vuex']
+const whiteListedModules = ['vue']
 
 const isProduction = process.env.NODE_ENV === 'production'
 
@@ -26,7 +23,7 @@ let rendererConfig = {
   mode: isProduction ? 'production' : 'development',
   devtool: isProduction ? false : 'eval-cheap-module-source-map',
   entry: {
-    renderer: path.join(__dirname, '../src/renderer/main.ts')
+    renderer: path.join(__dirname, '../src/renderer/main.js')
   },
   externals: [
     ...Object.keys(dependencies || {}).filter(d => !whiteListedModules.includes(d))
@@ -58,13 +55,29 @@ let rendererConfig = {
         ]
       },
       {
-        test: /\.(js|ts)$/,
+        test: /\.js$/,
         use: 'babel-loader',
         exclude: /node_modules/
       },
       {
         test: /\.vue$/,
-        use: 'vue-loader'
+        use: {
+          loader: 'vue-loader',
+          options: {
+            loaders: {
+              sass: [
+                'style-loader',
+                { loader: 'css-loader', options: { importLoaders: 1 } },
+                { loader: 'sass-loader', options: { sassOptions: { indentedSyntax: true, quietDeps: true } } }
+              ],
+              scss: [
+                'style-loader',
+                { loader: 'css-loader', options: { importLoaders: 1 } },
+                { loader: 'sass-loader', options: { sassOptions: { quietDeps: true } } }
+              ]
+            }
+          }
+        }
       },
       {
         test: /\.(png|jpe?g|gif|svg)$/i,
@@ -95,12 +108,6 @@ let rendererConfig = {
   },
   plugins: [
     new VueLoaderPlugin(),
-    // vue's esm-bundler build asks the bundler for these flags
-    new webpack.DefinePlugin({
-      __VUE_OPTIONS_API__: JSON.stringify(true),
-      __VUE_PROD_DEVTOOLS__: JSON.stringify(false),
-      __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: JSON.stringify(false)
-    }),
     new HtmlWebpackPlugin({
       filename: 'index.html',
       template: path.resolve(__dirname, '../src/index.ejs'),
@@ -121,11 +128,9 @@ let rendererConfig = {
   resolve: {
     alias: {
       '@': path.join(__dirname, '../src/renderer'),
-      // runtime only: every template is compiled by vue-loader at build time.
-      // (the full build drags @vue/compiler-* and @babel/parser into the bundle)
-      vue$: 'vue/dist/vue.runtime.esm-bundler.js'
+      vue$: 'vue/dist/vue.esm.js'
     },
-    extensions: ['.ts', '.js', '.vue', '.json', '.css', '.node']
+    extensions: ['.js', '.vue', '.json', '.css', '.node']
   },
   target: 'electron-renderer'
 }

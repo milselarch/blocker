@@ -1,8 +1,11 @@
+import Vue from 'vue'
 import Vuex from 'vuex'
 import { loadWithStubs, forget } from '../helpers/modules'
 
-const TASKS = '@/store/modules/tasks'
-const GRABBER = '@/components/TaskGrabber'
+const TASKS = '@/store/modules/tasks.js'
+const GRABBER = '@/components/TaskGrabber.js'
+
+Vue.use(Vuex)
 
 const scanned = [
   { name: 'code', program: 'code', pid: 1, CPU: 4, platform: 'linux' },
@@ -15,9 +18,7 @@ function makeStore () {
   }, [TASKS])
 
   const module = tasksModule.default || tasksModule
-  const state = JSON.parse(JSON.stringify(
-    typeof module.state === 'function' ? module.state() : module.state
-  ))
+  const state = JSON.parse(JSON.stringify(module.state))
 
   return new Vuex.Store({
     modules: {
@@ -73,9 +74,7 @@ describe('store/tasks: failing scanner', () => {
     }, [TASKS])
 
     const module = tasksModule.default || tasksModule
-    const state = JSON.parse(JSON.stringify(
-      typeof module.state === 'function' ? module.state() : module.state
-    ))
+    const state = JSON.parse(JSON.stringify(module.state))
 
     return new Vuex.Store({
       modules: {

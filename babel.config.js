@@ -28,25 +28,7 @@ module.exports = function (api) {
         // webpack understands ES modules natively, but mocha's require() does not
         modules: isTest ? 'commonjs' : false,
         bugfixes: true
-      }],
-      // babel strips the types (webpack + mocha both run through babel); the types
-      // themselves are checked separately by `npm run typecheck` (vue-tsc)
-      ['@babel/preset-typescript', {
-        allowDeclareFields: true
       }]
-    ],
-    overrides: [
-      {
-        // single file components hand babel a `.vue` filename, so the typescript
-        // preset has to be told to parse every extension, not just .ts
-        test: /\.vue$/,
-        presets: [
-          ['@babel/preset-typescript', {
-            allExtensions: true,
-            allowDeclareFields: true
-          }]
-        ]
-      }
     ]
   }
 }

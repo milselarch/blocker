@@ -1,7 +1,7 @@
 import path from 'path'
 import { loadWithMocks, forget } from '../helpers/modules'
 
-const PRELOAD = path.join(__dirname, '../../../src/main/preload.ts')
+const PRELOAD = path.join(__dirname, '../../../src/main/preload.js')
 
 function loadPreload ({ electron, remote, remoteThrows, requireImpl }) {
   const mocks = { electron }

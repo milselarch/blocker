@@ -1,28 +1,53 @@
 <template>
-  <div class="names" :class="{ active: ruledata === activerule }">
-    <EditInline
-      :model-value="ruledata.name"
+  <div
+    class="names"
+    v-bind:class="{
+      active: ruledata === activerule
+    }"
+  >
+    <EditInline 
+      v-model="ruledata.name"
       :border="false"
-      readonly="nocursor"
+      readonly='nocursor'
       :mode="ruledata.nameType"
     />
-    <EditInline
-      :model-value="ruledata.programName"
+    <EditInline 
+      v-model="ruledata.programName"
       :border="false"
-      readonly="nocursor"
+      readonly='nocursor'
       :mode="ruledata.programType"
     />
   </div>
 </template>
 
-<script setup lang="ts">
-import EditInline from './EditInline.vue'
-import type TaskRule from './TaskRule'
+<script>
+  import Misc from '@/misc.js'
+  import EditInline from './EditInline'
+  import { setTimeout } from 'timers'
+  import TaskRule from './TaskRule'
 
-defineProps<{
-  ruledata: TaskRule
-  activerule: TaskRule | null
-}>()
+  setTimeout(() => {
+    console.log(Misc)
+  })
+
+  export default {
+    name: 'task-rule-card',
+
+    beforeDestroy () {
+      this.isDestroyed = true
+    },
+
+    methods: {},
+
+    props: {
+      ruledata: new TaskRule({}),
+      activerule: null
+    },
+
+    components: {
+      EditInline
+    }
+  }
 </script>
 
 <style lang="scss" scoped>

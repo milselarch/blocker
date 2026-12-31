@@ -1,151 +1,186 @@
 <template>
   <div id="settings-view">
     <div id="holder">
-      <div class="field">
-        <div class="control">
-          <input
-            class="input"
-            type="password"
-            placeholder="Protect rules with password"
-            v-model="password"
-          />
-        </div>
-      </div>
+      <b-field>
+        <b-input
+          placeholder="Protect rules with password"
+          type="password"
+          v-model="password"
+          password-reveal>
+        ></b-input>
+      </b-field>
 
-      <button
-        class="button pw-button is-danger"
-        :disabled="set || password.length === 0"
-        :class="{ visible: !set }"
-        @click="setPassword()"
+      <b-button
+        class="pw-button" type="is-danger"
+        :disabled='set || (password.length === 0)' expanded
+        v-bind:class="{visible: !set}"
+        v-on:click="setPassword()"
       >
         SET PASSWORD
-      </button>
+      </b-button>
 
-      <button
-        class="button pw-button is-primary"
-        :class="{ visible: set }"
-        @click="unsetPassword()"
+      <b-button
+        class="pw-button" type="is-primary"
+        v-bind:class="{visible: set}"
+        v-on:click="unsetPassword()"
+        expanded
       >
         UNSET PASSWORD
-      </button>
+      </b-button>
 
       <p id="hash">{{ hash }}</p>
 
       <div id="settings-box">
-        <div class="field audio-controls">
-          <button class="button audio-button is-primary" @click="toggleAudioPlayer()">
+        <b-field class="audio-controls">
+          <b-button 
+            class='audio-button' type="is-primary"
+            @click="toggleAudioPlayer()"
+          >
+            <!-- volume-up -->
             <font-awesome-icon
-              :icon="playAudio ? 'volume-down' : 'volume-mute'"
+              :icon="'volume-mute'"
               class="volume-down-icon large icon alt"
-            />
-          </button>
+              v-if="!playAudio"
+            ></font-awesome-icon>
+            <font-awesome-icon
+              :icon="'volume-down'"
+              class="volume-down-icon large icon alt"
+              v-if="playAudio"
+            ></font-awesome-icon>
+          </b-button>
 
-          <SliderInput
-            v-model="audioLevel"
-            :min="0"
-            :max="100"
+          <b-slider 
+            v-model="audioLevel" :min="0" :max="100"
             @change="onAudioLevelUpdate"
             @dragging="onAudioLevelUpdate"
-          />
-        </div>
+          ></b-slider>
+        </b-field>
 
-        <CheckboxInput
+        <b-checkbox 
           v-model="killMultiMonitor"
           :disabled="isPasswordSet"
         >
           Auto close when there's multiple monitors
-        </CheckboxInput>
+        </b-checkbox>
       </div>
     </div>
   </div>
 </template>
 
-<script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useStore } from 'vuex'
-import { Howl } from 'howler'
-import Misc from '@/misc'
-import { toast } from '@/toast'
-import CheckboxInput from '@/components/ui/CheckboxInput.vue'
-import SliderInput from '@/components/ui/SliderInput.vue'
+<script>
+  import Misc from '@/misc.js'
+  import { Howl } from 'howler'
 
-const store = useStore()
+  const audio = new Howl({
+    src: require('@/assets/sounds/analog-watch-alarm.mp3'),
+    autoplay: false,
+    loop: true,
+    volume: 0
+  })
 
-const password = ref('')
-const killMultiMonitor = ref(false)
-const audioLevel = ref(0)
-const playAudio = ref(false)
+  audio.play()
 
-const audio = new Howl({
-  src: require('@/assets/sounds/analog-watch-alarm.mp3'),
-  autoplay: false,
-  loop: true,
-  volume: 0
-})
+  export default {
+    name: 'settingsview',
 
-audio.play()
+    data: () => ({
+      password: '',
+      killMultiMonitor: false,
+      audioLevel: 0,
+      playAudio: false
+    }),
 
-let destroyed = false
+    computed: {
+      hash () {
+        const passhash = this.$store.getters.passhash
+        if (passhash === false) {
+          return 'Version 0.1.1'
+        } else {
+          return passhash
+        }
+      },
 
-const hash = computed(() => {
-  const passhash: string | false = store.getters.passhash
-  return passhash === false ? 'Version 0.1.1' : passhash
-})
+      set () {
+        const passhash = this.$store.getters.passhash
+        return !(passhash === false)
+      },
 
-const set = computed(() => store.getters.passhash !== false)
+      isValidPassword () {
+        const passhash = this.$store.getters.passhash
+        return passhash === Misc.makeHash(this.password)
+      },
 
-const isValidPassword = computed(() => {
-  const passhash: string | false = store.getters.passhash
-  return passhash === Misc.makeHash(password.value)
-})
+      isPasswordSet () {
+        return this.$store.getters.hasPassword
+      }
+    },
 
-const isPasswordSet = computed(() => store.getters.hasPassword)
+    created () {
+      const self = this
+      this.audioLevel = this.$store.getters.audioLevel
+      const kill = this.$store.getters.killMultiMonitor
+      this.killMultiMonitor = kill
+      console.log('LOADED', kill);
 
-function toggleAudioPlayer (): void {
-  playAudio.value = !playAudio.value
-}
+      (async () => {
+        while (true) {
+          const scale = this.$store.getters.audioLevel / 100
+          // console.log('VOL', scale)
 
-function setPassword (): void {
-  store.dispatch('setPassword', password.value)
-  password.value = ''
-}
+          if (self.playAudio) {
+            audio.volume(scale)
+          } else {
+            audio.volume(0)
+          }
 
-function unsetPassword (): void {
-  if (isValidPassword.value) {
-    store.dispatch('unsetPassword', password.value)
-    password.value = ''
-  } else {
-    toast.open({
-      duration: 500,
-      message: 'Password is incorrect',
-      position: 'is-bottom',
-      type: 'is-warning'
-    })
+          await Misc.sleepAsync(10)
+        }
+      })()
+    },
+
+    methods: {
+      toggleAudioPlayer () {
+        this.playAudio = !this.playAudio
+      },
+
+      setPassword () {
+        this.$store.dispatch('setPassword', this.password)
+        this.password = ''
+      },
+
+      unsetPassword () {
+        if (this.isValidPassword) {
+          this.$store.dispatch('unsetPassword', this.password)
+          this.password = ''
+        } else {
+          this.$buefy.toast.open({
+            duration: 500,
+            message: `Password is incorrect`,
+            position: 'is-bottom',
+            type: 'is-warning'
+          })
+        }
+      },
+
+      onAudioLevelUpdate (newAudioLevel) {
+        // console.log('UPDATE', newAudioLevel)
+        this.$store.commit('setAudioLevel', newAudioLevel)
+      }
+    },
+
+    watch: {
+      killMultiMonitor: function (newKill) {
+        const kill = this.$store.getters.kill_multi_monitor
+
+        if (kill !== newKill) {
+          this.$store.commit('setMultipleMonitorKill', newKill)
+          console.log('SET', newKill)
+        }
+      }
+    },
+
+    components: {}
   }
-}
-
-function onAudioLevelUpdate (newAudioLevel: number): void {
-  store.commit('setAudioLevel', newAudioLevel)
-}
-
-watch(killMultiMonitor, (newKill) => {
-  if (store.getters.killMultiMonitor !== newKill) {
-    store.commit('setMultipleMonitorKill', newKill)
-  }
-})
-
-onMounted(async () => {
-  audioLevel.value = store.getters.audioLevel
-  killMultiMonitor.value = store.getters.killMultiMonitor
-
-  while (!destroyed) {
-    audio.volume(playAudio.value ? store.getters.audioLevel / 100 : 0)
-    await Misc.sleepAsync(10)
-  }
-})
-
-// the loop above is the only thing keeping the preview sound alive
-onBeforeUnmount(() => { destroyed = true })
 </script>
 
 <style lang="scss" scoped>

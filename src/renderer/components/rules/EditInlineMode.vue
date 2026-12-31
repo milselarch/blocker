@@ -1,73 +1,113 @@
 <template>
   <div id="mode-edit-inline">
     <div class="texts">
-      <p>{{ title }}</p>
-      <p v-on:click="changeMode" id="mode">{{ modeText }}</p>
+      <p> {{ title }} </p>
+      <p v-on:click="changeMode" id="mode"> {{ modeText }} </p>
     </div>
-    <EditInline
-      :model-value="editValue"
+    <EditInline 
+      :value="editValue"
       @input="changeVal"
-      @correct-syntax="onSyntaxValidity"
+      v-on:correctSyntax="onSyntaxValidity"
       :mode="editMode"
       :disabled="editMode === 'none'"
     />
   </div>
 </template>
 
-<script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import EditInline from './EditInline.vue'
+<script>
+  // import Misc from '@/misc.js'
+  import EditInline from './EditInline'
 
-const props = defineProps<{
-  title?: string
-  value?: string
-  modelValue?: string
-  mode?: string
-}>()
+  const MODES = {
+    'text': 'Tt',
+    'wildcard': '/*',
+    'regex': '.+'
+  }
+  
+  const MODE_LIST = Object.keys(MODES)
+  const DEFAULT_MODE = MODE_LIST[0]
 
-const emit = defineEmits<{
-  (event: 'update:modelValue', value: string): void
-  (event: 'input', value: string): void
-  (event: 'mode-change', mode: string): void
-  (event: 'correctSyntax', valid: boolean): void
-}>()
+  export default {
+    name: 'edit-inline',
 
-const MODES = ['text', 'wildcard', 'regex', 'none']
-const MODE_LABELS: Record<string, string> = {
-  text: 'text',
-  wildcard: 'wildcard',
-  regex: 'regex',
-  none: 'off'
-}
+    computed: {
+      modeText () {
+        return MODES[this.editMode]
+      }
+    },
 
-const editMode = ref(props.mode || 'text')
-const editValue = ref(props.modelValue ?? props.value ?? '')
+    data: () => ({
+      editValue: '',
+      editMode: DEFAULT_MODE,
+      validtiy: false
+    }),
 
-const modeText = computed(() => MODE_LABELS[editMode.value] || editMode.value)
+    created () {
+      this.editMode = this.mode
+    },
 
-watch(() => props.modelValue ?? props.value, (value) => {
-  editValue.value = value ?? ''
-})
+    beforeDestroy () {
+      this.isDestroyed = true
+    },
 
-watch(() => props.mode, (mode) => {
-  if (mode) { editMode.value = mode }
-})
+    watch: {
+      mode: function (newMode, oldMode) {
+        // watch it
+        this.editMode = newMode
+      },
 
-function changeMode (): void {
-  const index = MODES.indexOf(editMode.value)
-  editMode.value = MODES[(index + 1) % MODES.length]
-  emit('mode-change', editMode.value)
-}
+      editMode: function (newMode, oldMode) {
+        this.$emit('mode-change', newMode)
+      },
 
-function changeVal (value: string): void {
-  editValue.value = value
-  emit('update:modelValue', value)
-  emit('input', value)
-}
+      editValue: function (newValue, oldValue) {
+        this.$emit('input', newValue)
+      },
 
-function onSyntaxValidity (valid: boolean): void {
-  emit('correctSyntax', valid)
-}
+      value: function (newValue, oldValue) {
+        this.editValue = newValue
+      }
+    },
+
+    methods: {
+      onSyntaxValidity (validtiy) {
+        this.validtiy = validtiy
+        console.log('VALIDITY', this.validtiy)
+        this.$emit('syntaxValidity', validtiy)
+      },
+
+      changeMode (newVal, oldVal) {
+        const currentIndex = MODE_LIST.indexOf(this.editMode)
+        const newModeIndex = (currentIndex + 1) % MODE_LIST.length
+        this.editMode = MODE_LIST[newModeIndex]
+      },
+
+      changeVal (newVal, oldVal) {
+        this.editValue = newVal
+      }
+    },
+
+    props: {
+      value: {
+        type: String,
+        default: ''
+      },
+
+      mode: {
+        type: String,
+        default: DEFAULT_MODE
+      },
+
+      title: {
+        type: String,
+        default: 'test'
+      }
+    },
+
+    components: {
+      EditInline
+    }
+  }
 </script>
 
 <style lang="scss" scoped>

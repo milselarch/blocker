@@ -25,9 +25,7 @@ const SCENARIO = `
   const rows = Array.from(document.querySelectorAll('#blockedTasks .block-table tbody tr'))
     .map(row => row.textContent.replace(/\\s+/g, ' ').trim())
 
-  const vm = {
-    $store: document.querySelector('#app').__vue_app__.config.globalProperties.$store
-  }
+  const vm = document.querySelector('#app').__vue__
 
   return {
     blocked,

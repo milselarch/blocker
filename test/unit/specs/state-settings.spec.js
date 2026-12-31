@@ -1,4 +1,4 @@
-import Misc from '@/misc'
+import Misc from '@/misc.js'
 import { makeStore } from '../helpers/store'
 
 describe('store/state: settings', () => {

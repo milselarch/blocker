@@ -1,22 +1,20 @@
 'use strict'
 
+const Vue = require('vue')
 const Vuex = require('vuex')
 
-const stateModule = require('@/store/modules/state').default
-const tasksModule = require('@/store/modules/tasks').default
+const stateModule = require('@/store/modules/state.js').default
+const tasksModule = require('@/store/modules/tasks.js').default
+
+Vue.use(Vuex)
 
 function clone (value) {
   return JSON.parse(JSON.stringify(value))
 }
 
-/** vuex modules may declare their state as a factory (vuex 4 style) */
-function cloneState (module) {
-  return clone(typeof module.state === 'function' ? module.state() : module.state)
-}
-
 function makeModule (module) {
   return {
-    state: cloneState(module),
+    state: clone(module.state),
     mutations: module.mutations,
     actions: module.actions,
     getters: module.getters
@@ -24,7 +22,7 @@ function makeModule (module) {
 }
 
 function initialState () {
-  return cloneState(stateModule)
+  return clone(stateModule.state)
 }
 
 /**

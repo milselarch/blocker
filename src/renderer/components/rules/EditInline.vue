@@ -1,49 +1,169 @@
 <template>
-  <div
+  <div 
     class="editor"
-    :class="{ disabled, border }"
+    v-bind:class = "{
+      disabled: disabled,
+      border: border
+    }"
   >
-    <CodeEditor
-      :model-value="modelValue"
-      :mode="mode"
-      :readonly="readonly"
-      @update:model-value="onChange"
-      @correct-syntax="onSyntaxValidity"
+    <codemirror
+      v-model="editValue" 
+      :options="cmOptions"
+      @input="onCmCodeChange"
+      ref="cm"
     />
   </div>
 </template>
 
-<script setup lang="ts">
-import CodeEditor from '@/components/ui/CodeEditor.vue'
+<script>
+  import './modes/HighlightModes.js'
+  import { CodeMirror, codemirror } from 'vue-codemirror'
+  import 'codemirror/lib/codemirror.css'
+  import Misc from '@/misc.js'
+  import { setTimeout } from 'timers'
+  console.log(codemirror, CodeMirror)
 
-withDefaults(defineProps<{
-  modelValue?: string
-  mode?: string
-  disabled?: boolean
-  border?: boolean
-  readonly?: boolean | string
-}>(), {
-  modelValue: 'TEST',
-  mode: 'text',
-  disabled: false,
-  border: true,
-  readonly: false
-})
+  function preventNewline (cm, event) {
+    // Identify typing events that add a newline to the buffer.
+    var hasTypedNewline = (
+      event.origin === '+input' &&
+      typeof event.text === 'object' &&
+      event.text.join('') === ''
+    )
 
-const emit = defineEmits<{
-  (event: 'update:modelValue', value: string): void
-  (event: 'input', value: string): void
-  (event: 'correctSyntax', valid: boolean): void
-}>()
+    // Prevent newline characters from being added to the buffer.
+    if (hasTypedNewline) {
+      return event.cancel()
+    }
 
-function onChange (value: string): void {
-  emit('update:modelValue', value)
-  emit('input', value)
-}
+    // Identify paste events.
+    var hasPastedNewline = (
+      event.origin === 'paste' &&
+      typeof event.text === 'object' &&
+      event.text.length > 1
+    )
 
-function onSyntaxValidity (valid: boolean): void {
-  emit('correctSyntax', valid)
-}
+    // Format pasted text to replace newlines with spaces.
+    if (hasPastedNewline) {
+      var newText = event.text.join(' ')
+      return event.update(null, null, [newText])
+    }
+
+    return null
+  }
+
+  const DEFAULT_MODE = 'text'
+
+  setTimeout(() => {
+    console.log(Misc)
+  })
+
+  export default {
+    name: 'edit-inline',
+
+    mounted () {
+      this.$refs.cm.$on('beforeChange', preventNewline)
+    },
+  
+    data: () => ({
+      cmOptions: {
+        // codemirror options
+        tabSize: 4,
+        correctSyntax: false,
+        mode: DEFAULT_MODE,
+        theme: 'base16-dark',
+        placeholder: 'testing',
+        scrollbarStyle: null,
+        lineNumbers: false,
+        readOnly: false,
+        line: false
+        // more codemirror options, 更多 codemirror 的高级配置...
+      },
+
+      editValue: ''
+    }),
+
+    beforeDestroy () {
+      this.isDestroyed = true
+    },
+
+    watch: {
+      value: function (newValue, oldValue) {
+        this.editValue = newValue
+        this.checkValueValidity()
+      },
+      mode: function (newMode, oldMode) {
+        this.cmOptions.mode = newMode
+        this.checkValueValidity()
+      },
+      readonly: function (readonly, old) {
+        this.cmOptions.readOnly = readonly
+      }
+    },
+
+    created () {
+      this.editValue = this.value
+      this.cmOptions.readOnly = this.readonly
+    },
+
+    methods: {
+      checkValueValidity () {
+        console.log('EDITVAL', [this.mode], this.value)
+        this.correctSyntax = true
+        let test
+
+        if (this.mode === 'regex') {
+          try {
+            test = new RegExp(this.value)
+            console.log('VALUD OK REGEX')
+          } catch (err) {
+            if (err.name === 'SyntaxError') {
+              this.correctSyntax = false
+            }
+          }
+        }
+
+        if (test !== undefined) {
+          this.correctSyntax = true
+        }
+
+        this.$emit('correctSyntax', this.correctSyntax)
+      },
+      onCmCodeChange (newCode) {
+        this.$emit('input', newCode)
+        this.checkValueValidity()
+      }
+    },
+
+    props: {
+      value: {
+        type: String,
+        default: 'TEST',
+        immediate: true
+      },
+      mode: {
+        type: String,
+        default: DEFAULT_MODE
+      },
+      disabled: {
+        type: Boolean,
+        default: false
+      },
+      border: {
+        type: Boolean,
+        default: true
+      },
+      readonly: {
+        type: null,
+        default: false,
+        immediate: true
+      }
+    },
+
+    components: {
+      codemirror
+    }
+  }
 </script>
 
 <style lang="scss">

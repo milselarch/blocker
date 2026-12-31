@@ -1,156 +1,193 @@
 <template>
   <div id="rules-view">
-    <LoadingOverlay :active="loading" />
+    <b-loading :is-full-page="true" :active="loading" />
 
     <RuleDetail
       class="detail"
       :rule="activerule"
-      @delete-rule="deleteRule"
+      v-on:unlock-progress="updateUnlockProgress"
+      v-on:delete-rule="deleteRule"
     />
 
     <div class="divider">
-      <div class="progress-fill" :style="{ 'flex-basis': (100 * progress) + '%' }"></div>
+      <div
+        class="progress-fill"
+        v-bind:style="{
+        'flex-basis': (100 * progress) + '%'
+      }"></div>
     </div>
 
     <div id="rule-cards">
       <RuleCard
         v-for="(ruleChunk, index) in rules"
-        :key="index"
+        v-bind:key="index"
         :ruledata="ruleChunk"
-        @select-rule="selectRule"
+        v-on:select-rule="selectRule"
         :activerule="activerule"
         class="rule-card"
       />
 
-      <DropdownMenu id="options" ref="dropdown">
-        <template #trigger>
-          <button class="button is-primary" id="add-button">➕</button>
-        </template>
-
-        <button
-          v-for="option in RULE_OPTIONS"
-          :key="option.type"
-          class="dropdown-item dropdown-option"
-          @click="addRule(option.type)"
-        >
-          {{ option.label }}
-        </button>
-      </DropdownMenu>
+      <b-dropdown
+        id="options" aria-role="list"
+        v-model="addRuleType" v-on:change="addRule"
+      >
+        <button class="button is-primary" slot="trigger" id="add-button">➕</button>
+        <b-dropdown-item value="TASK" class="dropdown-option" aria-role="listitem">Block Program</b-dropdown-item>
+        <b-dropdown-item value="TIME-OF-DAY" class="dropdown-option" aria-role="listitem">Time-of-day access</b-dropdown-item>
+        <b-dropdown-item value="POMODORO" class="dropdown-option" aria-role="listitem">Pomodoro</b-dropdown-item>
+        <b-dropdown-item value="REMOTE" class="dropdown-option" aria-role="listitem">Remote allowance</b-dropdown-item>
+      </b-dropdown>
     </div>
+
+    <!--
+    <div id="options">
+      <section>
+        <button id="add-button">🞣</button>
+      </section>
+    </div>
+    -->
   </div>
 </template>
 
-<script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useStore } from 'vuex'
-import Misc from '@/misc'
-import DropdownMenu from '@/components/ui/DropdownMenu.vue'
-import LoadingOverlay from '@/components/ui/LoadingOverlay.vue'
-import RuleCard from './rules/RuleCard.vue'
-import RuleDetail from './rules/RuleDetail.vue'
-import PomodoroRule from './rules/PomodoroRule'
-import RemoteRule from './rules/RemoteRule'
-import TaskRule from './rules/TaskRule'
-import TimeRule from './rules/TimeRule'
-import type BaseRule from './rules/BaseRule'
+<script>
+  import Misc from '@/misc.js'
+  import RuleDetail from './rules/RuleDetail'
+  import RuleCard from './rules/RuleCard.vue'
+  import RemoteRule from './rules/RemoteRule.js'
+  import PomodoroRule from './rules/PomodoroRule.js'
+  import TaskRule from './rules/TaskRule.js'
+  import TimeRule from './rules/TimeRule.js'
+  import { setTimeout } from 'timers'
 
-const OS = require('os')
+  const OS = require('os')
 
-const store = useStore()
+  setTimeout(() => {
+    console.log(Misc)
+  })
 
-const RULE_OPTIONS = [
-  { type: TaskRule.RULE_TYPE, label: 'Block Program' },
-  { type: TimeRule.RULE_TYPE, label: 'Time-of-day access' },
-  { type: PomodoroRule.RULE_TYPE, label: 'Pomodoro' },
-  { type: RemoteRule.RULE_TYPE, label: 'Remote allowance' }
-]
+  export default {
+    name: 'ruleview',
 
-const rules = ref<BaseRule[]>([])
-const activerule = ref<BaseRule | null>(null)
-const loading = ref(false)
-const unlockWaits = ref<Record<string, number>>({})
-let destroyed = false
+    data: () => ({
+      rules: [],
+      unlockWaits: {},
+      activerule: null,
+      addRuleType: null,
+      loading: false,
+      ruleModalActive: true
+    }),
 
-const progress = computed(() => {
-  if (activerule.value === null) { return 0 }
+    computed: {
+      progress () {
+        if (this.activerule === null) {
+          return 0
+        }
 
-  const waits = unlockWaits.value
-  for (const unlockID in waits) {
-    if (activerule.value.ID === unlockID) {
-      return Math.min(waits[unlockID] / activerule.value.lockTime, 1)
+        const unlockWaits = this.$store.getters.unlockWaits
+        for (let unlockID in unlockWaits) {
+          if (this.activerule.ID === unlockID) {
+            return Math.min((
+              unlockWaits[unlockID] /
+              this.activerule.lockTime
+            ), 1)
+          }
+        }
+
+        return 0
+      }
+    },
+
+    beforeDestroy () {
+      this.isDestroyed = true
+    },
+
+    methods: {
+      async addRule (ruleType) {
+        this.loading = true
+        console.log('RULETYPE', ruleType, TaskRule.RULE_TYPE)
+        let newRule
+
+        if (ruleType === TaskRule.RULE_TYPE) {
+          newRule = new TaskRule({
+            name: 'test-name',
+            programName: 'test-program',
+            platform: OS.platform()
+          })
+        } else if (ruleType === TimeRule.RULE_TYPE) {
+          newRule = new TimeRule({})
+        } else if (ruleType === PomodoroRule.RULE_TYPE) {
+          newRule = new PomodoroRule({})
+        } else if (ruleType === RemoteRule.RULE_TYPE) {
+          newRule = new RemoteRule({
+            name: 'test-name',
+            programName: 'test-program'
+          })
+        } else {
+          throw new Error(`RULE TYPE UNKNOWN ${ruleType}`)
+        }
+
+        await this.$store.dispatch('addNewRule', newRule)
+        await Misc.sleepAsync(100)
+        this.addRuleType = null
+        this.loadRules()
+        this.loading = false
+      },
+
+      selectRule (rule) {
+        this.activerule = rule
+      },
+
+      async deleteRule (rule) {
+        console.log('DELETE')
+        this.loading = true
+        await this.$store.dispatch('deleteRule', rule)
+        await Misc.sleepAsync(100)
+        this.loadRules()
+        this.activerule = null
+        this.loading = false
+      },
+
+      updateUnlockProgress (progress) {
+        // console.log('UPRO', progress)
+        this.progress = progress
+      },
+
+      loadRules () {
+        this.rules = this.$store.getters.rules
+        for (let k = 0; k < this.rules.length; k++) {
+          const rule = this.rules[k]
+          if (!rule.saved) {
+            this.activerule = rule
+            break
+          }
+        }
+
+        if (this.activerule === null) {
+          if (this.rules.length > 0) {
+            this.activerule = this.rules[0]
+          }
+        }
+      }
+    },
+
+    created () {
+      this.loadRules()
+      console.log('RULES', this.rules.length, this.activerule)
+      const self = this;
+      (async () => {
+        while (!self.isDestroyed) {
+          self.unlockWaits = self.$store.getters.unlockWaits
+          // console.log('UWAITS', self.unlockWaits)
+          await Misc.sleepAsync(200)
+        }
+      })()
+    },
+
+    components: {
+      RuleDetail,
+      RuleCard
     }
   }
-
-  return 0
-})
-
-async function addRule (ruleType: string): Promise<void> {
-  loading.value = true
-
-  let newRule: BaseRule
-  if (ruleType === TaskRule.RULE_TYPE) {
-    newRule = new TaskRule({
-      name: 'test-name',
-      programName: 'test-program',
-      platform: OS.platform()
-    })
-  } else if (ruleType === TimeRule.RULE_TYPE) {
-    newRule = new TimeRule({})
-  } else if (ruleType === PomodoroRule.RULE_TYPE) {
-    newRule = new PomodoroRule({})
-  } else if (ruleType === RemoteRule.RULE_TYPE) {
-    newRule = new RemoteRule({
-      name: 'test-name',
-      programName: 'test-program'
-    })
-  } else {
-    throw new Error(`RULE TYPE UNKNOWN ${ruleType}`)
-  }
-
-  await store.dispatch('addNewRule', newRule)
-  await Misc.sleepAsync(100)
-  loadRules()
-  loading.value = false
-}
-
-function selectRule (rule: BaseRule): void {
-  activerule.value = rule
-}
-
-async function deleteRule (rule: BaseRule): Promise<void> {
-  loading.value = true
-  await store.dispatch('deleteRule', rule)
-  await Misc.sleepAsync(100)
-  loadRules()
-  activerule.value = null
-  loading.value = false
-}
-
-function loadRules (): void {
-  rules.value = store.getters.rules
-
-  for (const rule of rules.value) {
-    if (!rule.saved) {
-      activerule.value = rule
-      break
-    }
-  }
-
-  if (activerule.value === null && rules.value.length > 0) {
-    activerule.value = rules.value[0]
-  }
-}
-
-onMounted(async () => {
-  loadRules()
-
-  while (!destroyed) {
-    unlockWaits.value = store.getters.unlockWaits
-    await Misc.sleepAsync(200)
-  }
-})
-
-onBeforeUnmount(() => { destroyed = true })
 </script>
 
 <style lang="scss" scoped>
