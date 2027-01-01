@@ -165,11 +165,16 @@ code signing.
 ## Tests
 
 ```bash
-npm test          # eslint + unit tests (no display needed)
-npm run unit      # mocha unit tests only
-npm run lint      # eslint over src/, test/ and .electron-vue/
-npm run e2e       # build the bundles and boot the real app three times
+npm test           # lint + typecheck + unit tests (no display needed)
+npm run typecheck  # vue-tsc over every .ts and .vue file
+npm run unit       # mocha unit tests only
+npm run lint       # eslint over test/ and .electron-vue/ (see below)
+npm run e2e        # build the bundles and boot the real app three times
 ```
+
+TypeScript is checked by `vue-tsc`; eslint still runs over the plain-JS parts
+(tests, build scripts) only, because the pinned `eslint@4` predates the TypeScript
+parser. Moving eslint to v8/9 + `@typescript-eslint` is the obvious follow-up.
 
 ### Unit tests (`test/unit`)
 
@@ -211,18 +216,72 @@ desktop Linux); without it the app simply reports an empty task list.
 ## Project layout
 
 ```
-.electron-vue/          webpack configs + build / dev-server scripts
-src/main/index.js       Electron main process (window, @electron/remote setup)
-src/main/preload.js     renderer preload shim (legacy remote + dev module resolution)
-src/main/index.dev.js   dev-only entry (opens DevTools)
-src/renderer/           Vue 2 app: views, components, router, Vuex store
-src/index.ejs           HTML template used by HtmlWebpackPlugin
-static/                 files copied verbatim into the build (icons, sounds)
-test/unit/              mocha unit tests
-test/e2e/               Electron harness + render smoke test
-dist/electron/          webpack output (git-ignored)
-build/                  electron-builder output + app icons (mostly git-ignored)
+.electron-vue/               webpack configs + build / dev-server scripts
+src/types/                   global + module type declarations
+src/main/index.ts            Electron main process (window, permissions, remote setup)
+src/main/preload.ts          renderer preload shim (legacy remote + dev module resolution)
+src/main/index.dev.ts        dev-only entry (opens DevTools)
+src/renderer/main.ts         createApp(): fonts, router, store, mount
+src/renderer/App.vue         tab bar + block overlay wiring
+src/renderer/components/     views (Task/Rules/Settings), BlockView, rule cards+details
+src/renderer/components/ui/  the small Bulma based widget kit that replaced buefy
+src/renderer/assets/scss/buefy/  buefy 0.8.20 stylesheet, vendored (see its README)
+src/renderer/components/rules/  rule classes (Base/Task/Time/Pomodoro/Remote), RuleMaker
+src/renderer/store/          vuex 4 modules + persist.ts (vuex-electron replacement)
+src/renderer/router/         vue-router 4 (hash history, three named views)
+src/index.ejs                HTML template used by HtmlWebpackPlugin
+static/                      files copied verbatim into the build (icons, sounds)
+test/unit/                   mocha unit tests (162)
+test/e2e/                    electron harness + launch / persistence / blocking specs
+dist/electron/               webpack output (git-ignored)
+build/                       electron-builder output + app icons (mostly git-ignored)
 ```
+
+---
+
+## Vue 3 / TypeScript port
+
+The app was ported from Vue 2 (options API + buefy) to Vue 3
+(`<script setup lang="ts">`, composition API) and TypeScript. What that means in
+practice:
+
+| before | after |
+| --- | --- |
+| Vue 2.6 options API | Vue 3.5 + composition API, every component in `<script setup lang="ts">` |
+| Vuex 3 + `vuex-electron` | Vuex 4 modules in TS + `src/renderer/persist.ts`, which writes the *same* `userData/vuex.json` (`{ "state": { ... } }`) so existing rules load unchanged |
+| vue-router 3 (`new Router`) | vue-router 4 (`createRouter` + `createWebHashHistory`), the three views are rendered at once and toggled with `v-show` so their polling loops keep running |
+| buefy (Vue 2 only) | `src/renderer/components/ui/` — `DataTable`, `LoadingOverlay`, `ProgressBar`, `SwitchToggle`, `SliderInput`, `CheckboxInput`, `CheckboxButton`, `DropdownMenu`, `TimePicker`, `Barcode`, `CodeEditor`, `ToastHost` |
+| `vue-codemirror`, `vue-barcode` | thin wrappers around codeMirror 5 / JsBarcode (`ui/CodeEditor.vue`, `ui/Barcode.vue`) |
+| `vue-electron`, `$http` | dropped (`$http` was unused) |
+| plain JS + babel | TypeScript, checked by `vue-tsc --noEmit` (`npm run typecheck`) |
+| `instascan` | `jsqr` + `getUserMedia` (instascan's `URL.createObjectURL(MediaStream)` no longer exists) |
+
+Two details worth knowing when touching the build:
+
+- vue is aliased to the **runtime-only** esm-bundler build (`vue/dist/vue.runtime.esm-bundler.js`);
+  the full build pulls `@vue/compiler-*` and `@babel/parser` into the bundle (9.6 MB → 760 KB).
+- `vue`, `vue-router` and `vuex` are **bundled** (whitelisted in
+  `.electron-vue/webpack.renderer.config.js`). Everything else is externalised and
+  resolved at runtime through the preload shim; if they were externalised too they
+  would `require('vue')` from node_modules and end up with a second Vue copy, which
+  silently breaks `provide`/`inject` (the router views rendered nothing).
+
+Two gotchas found while matching the pre-port UI pixel for pixel:
+
+- `<font-awesome-icon :icon="stringName">` does **not** re-resolve when the prop
+  changes in `@fortawesome/vue-fontawesome` 3 — it keeps painting the first icon.
+  Icons whose name is dynamic carry `:key="iconName"` so Vue remounts them (see
+  `rules/RuleDetail.vue`).
+- `RuleDetail` mirrors the Vue 2 state machine exactly: `locked` is a local flag that
+  starts `true` and only follows the rule once one is selected, and `isLocked` is
+  `null` (not `false`) when there is no rule. `TaskRuleDetail` / `RemoteRuleDetail`
+  keep the active rule in a `shallowRef` so the allowance progress computeds update
+  when the rule arrives.
+
+The port was verified against the Vue 2 build with a DOM + pixel diff of every tab
+and of all four rule-detail panes (Programs, Rules-empty, Settings, the details and
+the add-rule dropdown come out byte-identical); `test/unit` and `test/e2e` cover the
+behaviour behind them.
 
 ---
 
@@ -233,12 +292,23 @@ build/                  electron-builder output + app icons (mostly git-ignored)
 | node | 26.15.1 | `engines.node` is `>=26.0.0` |
 | electron | 45.x | renderer runs with `nodeIntegration` (the app scans processes from the renderer) and uses `@electron/remote` |
 | webpack | 5.x | webpack 4 cannot hash modules on Node 17+ (OpenSSL 3 removed `md4`) |
-| babel | 7.x | `babel.config.js` targets Electron 45's runtimes (node 24 / chrome 156) |
-| vue | 2.6.14 | pinned together with buefy / bulma / sass so the compiled stylesheet stays unchanged |
+| babel | 7.x | `babel.config.js` targets Electron 45's runtimes (node 24 / chrome 156) and strips TypeScript for webpack *and* the mocha tests |
+| typescript | 5.9 | types only; babel does the transforming, `vue-tsc` does the checking |
+| vue | 3.5 | composition API, runtime-only bundle |
+| vuex / vue-router | 4.x | vue-router uses hash history |
+| bulma | 0.7.5 | the CSS framework is unchanged; the buefy component layer is gone |
+| buefy (scss only) | 0.8.20 | **vendored** in `src/renderer/assets/scss/buefy/` — the npm package is gone (its `peerDependencies: vue ^2.5.18` breaks `npm ci`) |
 
-The UI dependency versions (vue, buefy, bulma, sass, fortawesome, codemirror, moment) are
-pinned on purpose: upgrading them changes the compiled CSS and therefore the look of the
-application. See `overrides` in `package.json` for the patched transitive dev dependencies.
+`bulma` and `sass` are still pinned so the compiled stylesheet keeps looking the same
+(a bulma 1.x upgrade restyles the whole app). See `overrides` in `package.json` for the
+patched transitive dev dependencies.
+
+`npm ci` must stay clean: buefy was removed from `package.json` and its `src/scss/` was
+copied into the repo (see the README in that folder) because npm 11 refuses to resolve
+buefy 0.8 next to vue 3 (`ERESOLVE`, `peer vue@^2.5.18`). `package-lock.json` also
+carries electron-builder's Windows-only peer packages (`electron-winstaller`,
+`electron-builder-squirrel-windows`) — npm 11 auto-installs peers, so they have to be
+in the lock or `npm ci` fails with "Missing from lock file".
 
 ---
 

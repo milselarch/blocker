@@ -1,879 +1,649 @@
 <template>
   <div
     id="wrapper"
-    v-bind:class="{
+    :class="{
       hidden: (
         (state === BLOCK_STATES.unblocked) ||
         (state === BLOCK_STATES.allowing)
       ) || !allowVisible
     }"
   >
-    <b-loading :is-full-page="true" :active="loading" />
+    <LoadingOverlay :active="loading" full-page />
 
     <div id="content">
-      <!--
-      <img id="mainImage" src="static/images/icon-border-filled.svg" />
-      -->
-
       <h2 id="title">Blocked</h2>
-      <h2 
+      <h2
         id="auto-close"
-        v-bind:class="{
-          invisible: (
-            (displayCount === 1) | !killMultiMonitor
-          )
-        }"
-      > 
-        ━━━━&nbsp;&nbsp;
-        AUTO CLOSING IN {{monitorTimeLeft}}
-        &nbsp;&nbsp;━━━━
-      </h2> 
-
-      <template>
-        <section class='buttons'>
-          <button
-            v-on:click="startPomodoro"
-            class="button is-info"
-            :disabled="
-              !alarmOn && 
-              (!pomodoroPromptActivated || !pomodoroTitleValid)
-            "
-            v-show="blockList.indexOf(true) === 2"
-          >
-            {{ pomodoroButtonText }}
-          </button>
-          
-          <button
-            v-on:click="removeTasks"
-            class="button is-info"
-            :disabled="blockedTasks.length === 0"
-            v-show="blockedTasks.length > 0"
-          >
-            Remove programs
-          </button>
-
-          <button
-            v-on:click="clickAllow"
-            class="button wait-button is-warning"
-            :disabled="!(
-              (state === BLOCK_STATES.blocked) ||
-              (state === BLOCK_STATES.waited)
-            )"
-          >
-            {{ allowText }}
-          </button>
-
-          <button
-            class="button wait-button is-info"
-            v-bind:class="{invisible: !pomodoroResettable}"
-            v-on:click="resetPomodoros"
-          >
-            <font-awesome-icon
-              :icon="'history'"
-              class="rule-icon large icon alt"
-            >
-            </font-awesome-icon>
-          </button>
-        </section>
-      </template>
-
-      <div 
-        id="blockedPomodoros"
-        v-show="blockList.indexOf(true) === 2"
+        :class="{ invisible: displayCount === 1 || !killMultiMonitor }"
       >
+        ━━━━&nbsp;&nbsp;
+        AUTO CLOSING IN {{ monitorTimeLeft }}
+        &nbsp;&nbsp;━━━━
+      </h2>
+
+      <section class="buttons">
+        <button
+          @click="startPomodoro"
+          class="button is-info"
+          :disabled="!alarmOn && (!pomodoroPromptActivated || !pomodoroTitleValid)"
+          v-show="blockList.indexOf(true) === 2"
+        >
+          {{ pomodoroButtonText }}
+        </button>
+
+        <button
+          @click="removeTasks"
+          class="button is-info"
+          :disabled="blockedTasks.length === 0"
+          v-show="blockedTasks.length > 0"
+        >
+          Remove programs
+        </button>
+
+        <button
+          @click="clickAllow"
+          class="button wait-button is-warning"
+          :disabled="!(state === BLOCK_STATES.blocked || state === BLOCK_STATES.waited)"
+        >
+          {{ allowText }}
+        </button>
+
+        <button
+          class="button wait-button is-info"
+          :class="{ invisible: !pomodoroResettable }"
+          @click="resetPomodoros"
+        >
+          <font-awesome-icon :icon="'history'" class="rule-icon large icon alt" />
+        </button>
+      </section>
+
+      <div id="blockedPomodoros" v-show="blockList.indexOf(true) === 2">
         <p class="pomodoro-reason" v-if="!pomodoroPromptActivated">
           {{ pomodoroTitle }}
         </p>
 
         <textarea
-          name="" id="pomodoro-title" cols="30" rows="2"
+          id="pomodoro-title"
+          cols="30"
+          rows="2"
           v-if="pomodoroPromptActivated"
           v-model="pomodoroTitle"
           :disabled="alarmOn"
           :placeholder="pomodoroPlaceholder"
-        >
-        </textarea>
+        ></textarea>
 
         <br/>
 
-        <button 
-          id="remove-optins" @click="removeOptins" type="is-info"
+        <button
+          id="remove-optins"
+          @click="removeOptins"
           v-show="hasOptinPomodoros && pomodoroPromptActivated"
-          :disabled="alarmOn" class="button is-info"
+          :disabled="alarmOn"
+          class="button is-info"
         >
           Remove Opt-in Pomodoros
         </button>
 
         <div id="PomodoroTracker">
-          <div 
-            v-for="k in Array.from(Array(4).keys())" 
-            v-bind:key="k"
-            v-bind:class="{
-              off: pomodoroDone(k), 
-              current: isCurrentPomodoro(k)
-            }"
+          <div
+            v-for="k in 4"
+            :key="k - 1"
+            :class="{ off: pomodoroDone(k - 1), current: isCurrentPomodoro(k - 1) }"
             class="pomodoro-bar"
           ></div>
         </div>
 
-        <b-table
-          class="block-table" :data="blockingPomodoros"
+        <DataTable
+          class="block-table"
           v-if="!pomodoroPromptActivated"
+          :rows="pomodoroRows"
+          :columns="pomodoroColumns"
         >
-          <template slot-scope="props" class="table-row">  
-            <b-table-column
-              field="duration" label="Duration"
-              class="table-column column-name"
-              numeric
-            >
-              {{ props.row.duration }}m
-            </b-table-column>
-
-            <b-table-column
-              field="shortBreak" label="Short Break"
-              class="table-column pomodoro-break"
-              numeric
-            >
-              {{ getTimeLeft(
-                props.row.duration, props.row.shortBreak,
-                false, dateNow
-              )}}
-            </b-table-column>
-
-            <b-table-column
-              field="longBreak" label="Long Break" :visible="true"
-              class="table-column"
-              numeric
-            >
-              {{ getTimeLeft(
-                props.row.duration, props.row.longBreak,
-                true, dateNow
-              )}}
-            </b-table-column>
+          <template #cell-duration="{ row }">{{ row.duration }}m</template>
+          <template #cell-shortBreak="{ row }">
+            {{ getTimeLeft(row.duration, row.shortBreak, false, dateNow) }}
           </template>
-        </b-table>
+          <template #cell-longBreak="{ row }">
+            {{ getTimeLeft(row.duration, row.longBreak, true, dateNow) }}
+          </template>
+        </DataTable>
       </div>
 
-      <div 
-        id="blockedTimes"
-        v-show="blockList.indexOf(true) === 1"
-      >
-       <b-table class="block-table" :data="timeBlocks">
-          <template slot-scope="props" class="table-row">  
-            <b-table-column
-              field="startTime" label="Start Time"
-              class="table-column column-name"
-            >
-              {{ props.row.getMomentStart().format('hh:mm A') }}
-            </b-table-column>
-
-            <b-table-column
-              field="endTime" label="End Time"
-              class="table-column"
-            >
-              {{ props.row.getMomentEnd().format('hh:mm A') }}
-            </b-table-column>
-
-            <b-table-column
-              field="startWait" label="Start Wait" :visible="true"
-              class="table-column"
-              numeric
-            >
-              {{ parseInt(timeSinceStart()) }} / {{ Number(props.row.startWait) }}s
-            </b-table-column>
+      <div id="blockedTimes" v-show="blockList.indexOf(true) === 1">
+        <DataTable
+          class="block-table"
+          :rows="timeBlockRows"
+          :columns="timeBlockColumns"
+        >
+          <template #cell-startTime="{ row }">
+            {{ row.rule.getMomentStart().format('hh:mm A') }}
           </template>
-        </b-table>
+          <template #cell-endTime="{ row }">
+            {{ row.rule.getMomentEnd().format('hh:mm A') }}
+          </template>
+          <template #cell-startWait="{ row }">
+            {{ parseInt(String(timeSinceStart())) }} / {{ Number(row.rule.startWait) }}s
+          </template>
+        </DataTable>
       </div>
-            
-      <div 
-        id="blockedTasks"
-        v-show="blockList.indexOf(true) === 0"
-      >
-        <b-table class="block-table" :data="blockedTasks">
-          <template slot-scope="props" class="table-row">  
-            <b-table-column
-              field="windowTitle" label="Name"
-              class="table-column column-name"
-            >
-              {{ props.row.name }}
-            </b-table-column>
 
-            <b-table-column
-              field="imageName" label="Application"
-              class="table-column"
-            >
-              {{ props.row.program }}
-            </b-table-column>
-
-            <b-table-column
-              field="CPU" label="CPU" :visible="true"
-              class="table-column"
-              numeric
-            >
-              {{ Number(props.row.CPU) }}
-            </b-table-column>
-          </template>
-        </b-table>
+      <div id="blockedTasks" v-show="blockList.indexOf(true) === 0">
+        <DataTable
+          class="block-table"
+          :rows="blockedTasks"
+          :columns="taskColumns"
+        >
+          <template #cell-CPU="{ row }">{{ Number(row.CPU) }}</template>
+        </DataTable>
       </div>
     </div>
-
   </div>
 </template>
 
-<script>
-  import BLOCK_STATES from './blockStates'
-  import Misc from '@/misc.js'
-  import assert from '@/assert.js'
-  import { setTimeout } from 'timers'
-  import { Toast } from 'buefy/dist/components/toast'
-  import { Howl } from 'howler'
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useStore } from 'vuex'
+import { Howl } from 'howler'
+import { toast } from '@/toast'
+import assert from '@/assert'
+import Misc from '@/misc'
+import BLOCK_STATES from './blockStates'
+import type { BlockState } from './blockStates'
+import DataTable from '@/components/ui/DataTable.vue'
+import type { TableColumn } from '@/components/ui/DataTable.vue'
+import LoadingOverlay from '@/components/ui/LoadingOverlay.vue'
+import type { Task } from './tasky'
+import type TimeRule from './rules/TimeRule'
+import type PomodoroRule from './rules/PomodoroRule'
 
-  const remote = require('@electron/remote')
-  const PS = require('ps-node')
-  // const path = require('path')
-  // const ioHook = require('iohook')
-  // const sys = require('sys')
-  const OS = require('os')
+const props = withDefaults(defineProps<{ allowVisible?: boolean }>(), {
+  allowVisible: true
+})
 
-  try {
-    console.log('test')
-  } catch (e) {
-    console.log('nop')
-  }
+const emit = defineEmits<{
+  (event: 'on-state', state: BlockState): void
+  (event: 'block-progress', progress: number): void
+}>()
 
-  const PLATFORM = OS.platform()
-  const __LIVE__ = process.env.NODE_ENV === 'production'
-  // let IOHOOKED = false
+const store = useStore()
 
-  const WAIT_DISCOUNT = (
-    process.env.NODE_ENV === 'development' ? 10 : 1
+const remote = require('@electron/remote')
+const PS = require('ps-node')
+const OS = require('os')
+const exec = require('child_process').exec
+
+const PLATFORM = OS.platform()
+// production builds run in "live" mode: fullscreen, always on top, closes blocked programs
+const LIVE = process.env.NODE_ENV === 'production'
+// development gives you a 10x speed up on the wait timers
+const WAIT_DISCOUNT = process.env.NODE_ENV === 'development' ? 10 : 1
+
+const electronWindow = remote.getCurrentWindow()
+electronWindow.setMenuBarVisibility(true)
+
+const state = ref<BlockState>('unblocked')
+const loading = ref(false)
+const audioStart = ref<number | null>(null)
+const drainMultiplier = ref(1)
+const timeWaited = ref(0)
+const lastUpdate = ref(-1)
+const maxWait = ref(1)
+const blockStart = ref(-1)
+const multiMonitorStart = ref(-1)
+const displayCount = ref(1)
+const monitorTimeLeft = ref(-1)
+const monitorWait = 10
+const dateNow = ref(new Date())
+const isTimeBlocked = ref(false)
+const timeBlocks = ref<TimeRule[]>([])
+const pomodoroPromptActivated = ref(true)
+const alarmOn = ref(false)
+const pomodoroTitle = ref('')
+const activateBreak = ref(false)
+const blockingPomodoros = ref<PomodoroRule[]>([])
+const blockedTasks = ref<Task[]>([])
+const longestPomodoroBreak = ref(0)
+const longestPomodoroDuration = ref(0)
+
+let destroyed = false
+let taskCheckCounter = 0
+
+const audio = new Howl({
+  src: require('@/assets/sounds/analog-watch-alarm.mp3'),
+  autoplay: false,
+  loop: true,
+  volume: 0.5
+})
+
+const pomodoroNow = computed(() => {
+  const current: number = store.getters.pomodoroNo
+  return pomodoroPromptActivated.value ? (current + 1) % 4 : current
+})
+
+const pomodoroResettable = computed(() => {
+  if (longestPomodoroBreak.value === 0) { return false }
+
+  const timeNow = dateNow.value.getTime()
+  const pomodoroStart: number = store.getters.pomodoroStart
+  const breakStart = pomodoroStart + longestPomodoroDuration.value * 60 * 1000
+  const maxSecondsLeft = Misc.getSecondsLeft(
+    breakStart, longestPomodoroBreak.value * 60, timeNow
   )
 
-  const window = remote.getCurrentWindow()
-  window.setMenuBarVisibility(true)
-
-  setTimeout(() => {
-    console.log(Misc)
-  })
-
-  console.log('BLOCS', BLOCK_STATES.unblocked)
-  const exec = require('child_process').exec
-
-  export default {
-    name: 'blockview',
-
-    data: () => ({
-      loading: false,
-      audioStart: null,
-      drainMultiplier: 1,
-      BLOCK_STATES: BLOCK_STATES,
-      state: BLOCK_STATES.unblocked,
-      timeWaited: 0,
-      lastUpdate: -1,
-      maxWait: 1,
-      isDestroyed: false,
-      blockFace: 'icon-border.svg',
-
-      longestPomodoroBreak: 0,
-      longestPomodoroDuration: 0,
-
-      blockStart: -1,
-      multiMonitorStart: -1,
-      displayCount: 1,
-      monitorTimeLeft: -1,
-      monitorWait: 10,
-
-      dateNow: new Date(),
-      isTimeBlocked: false,
-      timeBlocks: [],
-      pomodoroPromptActivated: true,
-      alarmOn: false,
-      pomodoroTitle: '',
-      activateBreak: false,
-
-      blockingPomodoros: [],
-      blockedTasks: [],
-      excusedPids: []
-    }),
-
-    beforeDestroy () {
-      this.isDestroyed = true
-    },
-
-    computed: {
-      pomodoroNow () {
-        let pomodoroNow = this.$store.getters.pomodoroNo
-        if (this.pomodoroPromptActivated) {
-          pomodoroNow = (pomodoroNow + 1) % 4
-        }
-
-        return pomodoroNow
-      },
-      pomodoroResettable () {
-        const self = this
-        const longestPomodoroBreak = self.longestPomodoroBreak
-        const duration = self.longestPomodoroDuration
-        // const pomodoroNo = self.$store.getters.pomodoroNo
-        if (longestPomodoroBreak === 0) {
-          return false
-        }
-
-        const timeNow = self.dateNow.getTime()
-        const pomodoroStart = this.$store.getters.pomodoroStart
-        const breakStart = pomodoroStart + duration * 60 * 1000
-        const maxSecondsLeft = Misc.getSecondsLeft(
-          breakStart, longestPomodoroBreak * 60, timeNow
-        )
-        /*
-        console.log('P-START', pomodoroStart)
-        console.log('B-START', breakStart)
-        console.log('MAX SECS LEFT', maxSecondsLeft)
-        console.log('MAX POMODORO WAIT', longestPomodoroBreak * 60)
-        console.log('PROMPT', self.pomodoroPromptActivated)
-        console.log('DURATION', duration)
-        console.log('P-NO', pomodoroNo)
-        */
-        if (!self.pomodoroPromptActivated || (self.pomodoroNow === 0)) {
-          return false
-        } else if (maxSecondsLeft <= 0) {
-          return true
-        }
-
-        return false
-      },
-
-      pomodoroTitleValid () {
-        const wordCount = Misc.countUniqueWords(this.pomodoroTitle)
-        return wordCount >= 10
-      },
-
-      hasOptinPomodoros () {
-        return this.$store.getters.hasOptinPomodoros
-      },
-
-      killMultiMonitor () {
-        return this.$store.getters.killMultiMonitor
-      },
-
-      pomodoroButtonText () {
-        const self = this
-        const wordCount = Misc.countUniqueWords(self.pomodoroTitle)
-        const length = 10
-
-        if (this.alarmOn) {
-          return 'Stop alarm'
-        }
-
-        if (this.pomodoroPromptActivated) {
-          if (wordCount >= 10) {
-            return 'Start pomodoro'
-          } else {
-            return `${wordCount}/${length} word description`
-          }
-        } else {
-          return 'Taking a break'
-        }
-      },
-
-      pomodoroPlaceholder () {
-        const pomodoroPlaceholder = this.$store.getters.pomodoroTitle
-        // console.log('PTITLE', pomodoroPlaceholder)
-        if (String(pomodoroPlaceholder).trim() === '') {
-          return 'Type what this pomodoro is for'
-        }
-
-        return pomodoroPlaceholder
-      },
-
-      blockList () {
-        const self = this
-        const blockList = [
-          self.blockedTasks.length > 0,
-          self.isTimeBlocked,
-          self.blockingPomodoros.length > 0
-        ]
-
-        blockList.map(block => {
-          assert(typeof block === 'boolean')
-        })
-
-        return blockList
-      },
-
-      blockCount () {
-        return this.blockList.filter((value) => {
-          return value === true
-        }).length
-      },
-
-      needsBlocking () {
-        return this.blockList.includes(true)
-      },
-
-      allowText () {
-        if (
-          (this.state === BLOCK_STATES.blocked) ||
-          (this.state === BLOCK_STATES.waiting)
-        ) {
-          return 'Wait a while'
-        } else if (
-          (this.state === BLOCK_STATES.waited) ||
-          (this.state === BLOCK_STATES.allowing)
-        ) {
-          return 'Gimme a while'
-        } else {
-          return 'Meh'
-        }
-      },
-
-      progress () {
-        const progress = this.timeWaited / this.maxWait
-        return Math.min(Math.max(progress, 0), 1)
-      }
-    },
-
-    methods: {
-      pomodoroDone (pomodoroNo) {
-        if (pomodoroNo > this.pomodoroNow) {
-          return true
-        }
-        return false
-      },
-
-      isCurrentPomodoro (pomodoroNo) {
-        if (pomodoroNo === this.pomodoroNow) {
-          return true
-        }
-        return false
-      },
-
-      runMonitorLoop () {
-        const self = this
-
-        return (async () => {
-          while (!self.isDestroyed) {
-            if (!self.killMultiMonitor || (self.displayCount === 1)) {
-              self.monitorTimeLeft = -1
-            } else {
-              const timePassed = self.multiMonitorTimePassed()
-              // console.log('MM PASSED', timePassed)
-              let timeLeft = self.monitorWait - timePassed
-              timeLeft = Math.ceil(Math.max(timeLeft, 0))
-              self.monitorTimeLeft = timeLeft
-            }
-
-            await Misc.sleepAsync(250)
-          }
-        })()
-      },
-
-      removeOptins () {
-        this.$store.commit('removeOptinPomodoros')
-      },
-
-      multiMonitorTimePassed () {
-        const self = this
-        const timeNow = Misc.getTimePassed()
-
-        if (self.displayCount <= 1) {
-          return -1
-        }
-
-        const start = Math.max(
-          self.blockStart, self.multiMonitorStart
-        )
-
-        if (start === -1) {
-          return -1
-        } else {
-          const duration = timeNow - start
-          return duration
-        }
-      },
-
-      getTimeLeft (
-        pomodoroDurationMins, breakDurationMins,
-        isLongbreak, dateNow
-      ) {
-        // return 'asdasd'
-        const pomodoroDuration = pomodoroDurationMins * 60
-        const breakDuration = breakDurationMins * 60
-        const timeNow = dateNow.getTime()
-
-        if (dateNow === undefined) { dateNow = new Date() }
-        const pomodoroNo = this.$store.getters.pomodoroNo
-        if (isLongbreak !== (pomodoroNo === 3)) {
-          return `${breakDurationMins}m`
-        }
-
-        const pomodoroStart = this.$store.getters.pomodoroStart
-        const breakStart = pomodoroStart + pomodoroDuration * 1000
-        const secondsLeft = Misc.getSecondsLeft(
-          breakStart, breakDuration, timeNow
-        )
-
-        const mins = Math.floor(secondsLeft / 60)
-        const secs = secondsLeft % 60
-        return `${mins}m${secs}s / ${breakDurationMins}m`
-      },
-
-      async resetPomodoros () {
-        await this.$store.commit('resetPomodoros')
-      },
-
-      async startPomodoro () {
-        const self = this
-        self.loading = true
-        await Misc.sleepAsync(300)
-
-        if (self.alarmOn) {
-          self.alarmOn = false
-        } else if (!self.pomodoroTitleValid) {
-          Toast.open({
-            message: 'Pomodoro requires 10-word explanation',
-            type: 'is-danger'
-          })
-        } else {
-          await self.$store.dispatch(
-            'startPomodoro', self.pomodoroTitle
-          )
-        }
-
-        self.loading = false
-      },
-
-      timeSinceStart () {
-        return (
-          (new Date()).getTime() -
-          this.$store.getters.firstOpened
-        ) / 1000
-      },
-
-      clickAllow () {
-        const self = this
-        self.lastUpdate = Misc.getTimePassed()
-
-        if (self.state === BLOCK_STATES.blocked) {
-          self.setBlockState(BLOCK_STATES.waiting)
-          self.lastUpdate = Misc.getTimePassed()
-        } else if (self.state === BLOCK_STATES.waited) {
-          self.setBlockState(BLOCK_STATES.allowing)
-          self.lastUpdate = Misc.getTimePassed()
-        } else {
-          throw new Error(`INVALID STATE ${self.state}`)
-        }
-      },
-
-      lockScreen () {
-        if (__LIVE__ === false) {
-          console.log('LOCK')
-          return true
-        } else if (PLATFORM === 'win32') {
-          exec('rundll32.exe user32.dll,LockWorkStation')
-        } else {
-          exec('gnome-screensaver-command --lock')
-        }
-      },
-
-      async removeTasks () {
-        const self = this
-        self.loading = true
-        console.log('REMOVING', self.blockedTasks)
-
-        for (let k = 0; k < self.blockedTasks.length; k++) {
-          const task = self.blockedTasks[k]
-          console.log('KILLING', task, task.pid)
-
-          try {
-            await PS.kill(task.pid)
-          } catch (err) {
-            console.log('KILL FAILED', err)
-          }
-        }
-
-        await self.$store.dispatch('updater')
-        self.loading = false
-      },
-
-      setBlockState (state) {
-        const self = this
-        Misc.assert(BLOCK_STATES.includes(state))
-
-        if (state === BLOCK_STATES.blocked) {
-          self.blockStart = Misc.getTimePassed()
-        } else if (state === BLOCK_STATES.unblocked) {
-          self.blockStart = -1
-        }
-
-        self.state = state
-      }
-    },
-
-    created () {
-      /*
-      const self = this
-      const platform = OS.platform()
-      console.log('BLOCKERVIEW INITIALISED')
-
-      const handler = event => {
-        if (!self.pomodoroPromptActivated && !(
-          (self.state === BLOCK_STATES.unblocked) ||
-          (self.state === BLOCK_STATES.allowing)
-        )) {
-          if (__LIVE__ === false) {
-            // console.log('LOCK')
-            return true
-          } else if (platform === 'win32') {
-            // exec('rundll32.exe user32.dll,LockWorkStation')
-          } else {
-            // exec('gnome-screensaver-command --lock')
-          }
-        }
-
-        self.$store.commit('updateLastUsage')
-        // console.log('LAST USAGE', event)
-      }
-
-      if (!IOHOOKED) {
-        IOHOOKED = true
-        ioHook.on('keydown', handler)
-        ioHook.on('mouseclick', handler)
-        ioHook.start()
-      }
-      */
-    },
-
-    mounted () {
-      const self = this
-      let fullscreen = false
-      let taskCheckCounter = 0
-      let taskData = [0, []];
-
-      (async () => {
-        while (!self.isDestroyed) {
-          const buildUpAllowance = !(
-            self.state === BLOCK_STATES.blocked ||
-            self.state === BLOCK_STATES.allowing
-          )
-          taskData = (
-            await self.$store.dispatch(
-              'checkBlockedTasks', buildUpAllowance
-            )
-          )
-          taskCheckCounter++
-          await Misc.sleepAsync(250)
-        }
-      })()
-
-      const audio = new Howl({
-        src: require('@/assets/sounds/analog-watch-alarm.mp3'),
-        autoplay: false,
-        loop: true,
-        volume: 0.5
-      });
-
-      (async () => {
-        let prevTaskCheckCounter = 0
-
-        while (!self.isDestroyed) {
-          // console.log('POLLING BLOCKIER')
-          self.dateNow = new Date()
-          const [taskMaxWait, blockedTasks] = taskData
-
-          if (prevTaskCheckCounter !== taskCheckCounter) {
-            prevTaskCheckCounter = taskCheckCounter
-            // const [taskMaxWait, blockedTasks] = taskData
-            // const blockedTasks = taskData[1]
-            self.blockedTasks = blockedTasks
-          }
-
-          const [isTimeBlocked, timeMaxWait, timeBlocks] = (
-            await self.$store.dispatch('checkTimeBlocked')
-          )
-
-          await Misc.sleepAsync(1)
-          self.isTimeBlocked = isTimeBlocked
-
-          const [
-            activatePrompt, activateBreak,
-            maxPomodoroWait, blockingPomodoros
-          ] = (
-            await self.$store.dispatch('checkPomodoroBlocked')
-          )
-
-          let longestBreak = 0
-          let longestDuration = 0
-          for (let k = 0; k < blockingPomodoros.length; k++) {
-            const pomodoro = blockingPomodoros[k]
-            longestBreak = Math.max(longestBreak, pomodoro.longBreak)
-            longestDuration = Math.max(
-              longestDuration, pomodoro.duration
-            )
-            // console.log('POMO', pomodoro)
-          }
-
-          self.longestPomodoroBreak = longestBreak
-          self.longestPomodoroDuration = longestDuration
-          self.blockingPomodoros = blockingPomodoros
-          if (!self.activateBreak && activateBreak) {
-            // lock screen if pomodoro break has just activated
-            self.lockScreen()
-          }
-
-          self.activateBreak = activateBreak
-  
-          // self.maxPomodoroWait = maxPomodoroWait
-          self.$store.commit('updateLastTime', true)
-
-          if (activatePrompt !== self.pomodoroPromptActivated) {
-            self.pomodoroPromptActivated = activatePrompt
-
-            if (activatePrompt === true) {
-              self.pomodoroTitle = ''
-              if (blockingPomodoros.length > 0) {
-                console.log('PLAY-NOW-POMODO', blockingPomodoros)
-                self.alarmOn = true
-                window.webContents.focus()
-                window.focus()
-              }
-            } else {
-              // console.log('POMDORO BREAK START')
-              window.webContents.focus()
-              window.focus()
-              self.alarmOn = false
-            }
-          }
-
-          await Misc.sleepAsync(1)
-
-          if (self.alarmOn) {
-            const scale = this.$store.getters.audioLevel / 100
-
-            if (!audio.playing()) {
-              self.audioStart = Misc.getTimePassed()
-              audio.volume(scale)
-              audio.play()
-            } else {
-              const timeNow = Misc.getTimePassed()
-              const timePassed = Math.max(timeNow - self.audioStart, 0)
-              const progress = Math.min(1, 8 / timePassed)
-              // console.log('SCALE', progress, timePassed)
-              audio.volume(scale * progress)
-            }
-          } else {
-            audio.pause()
-          }
-
-          await Misc.sleepAsync(1)
-          self.timeBlocks = timeBlocks
-          self.maxWait = Math.max(
-            taskMaxWait, timeMaxWait, maxPomodoroWait
-          )
-
-          if (!self.needsBlocking) {
-            self.setBlockState(BLOCK_STATES.unblocked)
-          }
-
-          if (self.state === BLOCK_STATES.unblocked) {
-            fullscreen = false
-            window.setAlwaysOnTop(false)
-            window.setFullScreen(false)
-            self.drainMultiplier = 1
-            self.timeWaited = 0
-
-            self.lastUpdate = -1
-
-            if (self.needsBlocking) {
-              self.setBlockState(BLOCK_STATES.blocked)
-            }
-          } else if (self.state === BLOCK_STATES.allowing) {
-            fullscreen = false
-            window.setAlwaysOnTop(false)
-            window.setFullScreen(false)
-          } else {
-            // console.log('FILLESCREEN')
-            if (fullscreen === false) {
-              fullscreen = true
-              window.minimize()
-              window.focus()
-            }
-
-            if (__LIVE__) {
-              window.setAlwaysOnTop(true)
-              window.setFullScreen(true)
-              window.webContents.focus()
-              window.focus()
-            }
-          }
-
-          await Misc.sleepAsync(1)
-
-          if (self.lastUpdate !== -1) {
-            const wait = Misc.getTimePassed() - self.lastUpdate
-            self.lastUpdate = Misc.getTimePassed()
-
-            if (self.state === BLOCK_STATES.waiting) {
-              self.timeWaited += wait * WAIT_DISCOUNT
-              // console.log('WAIT', self.state)
-              if (self.timeWaited >= self.maxWait) {
-                self.lastUpdate = -1
-                self.setBlockState(BLOCK_STATES.waited)
-              }
-            } else if (self.state === BLOCK_STATES.allowing) {
-              self.timeWaited -= wait * self.drainMultiplier
-              if (self.timeWaited < 0) {
-                self.lastUpdate = -1
-                self.setBlockState(BLOCK_STATES.blocked)
-                self.drainMultiplier *= 1.2
-              }
-            }
-          }
-
-          await Misc.sleepAsync(1)
-          // const displays = await self.getDisplayCount()
-          const displays = remote.screen.getAllDisplays()
-          const displayCount = displays.length
-          // console.log('DISPLAYS', displays)
-          // const displays = 0;
-
-          if (displayCount !== self.displayCount) {
-            self.displayCount = displays
-
-            if (displayCount === 1) {
-              self.multiMonitorStart = -1
-            } else {
-              self.multiMonitorStart = Misc.getTimePassed()
-            }
-          }
-
-          await Misc.sleepAsync(1)
-          if (self.monitorTimeLeft === 0) {
-            console.log('REMOVE TASKS')
-            await self.removeTasks()
-          }
-
-          this.$emit('on-state', self.state)
-          this.$emit('block-progress', self.progress)
-          window.setMenuBarVisibility(true)
-          await Misc.sleepAsync(250)
-        }
-      })()
-
-      self.runMonitorLoop()
-    },
-
-    props: {
-      allowVisible: true
-    },
-
-    components: {
+  if (!pomodoroPromptActivated.value || pomodoroNow.value === 0) {
+    return false
+  }
+
+  return maxSecondsLeft <= 0
+})
+
+const pomodoroTitleValid = computed(() => Misc.countUniqueWords(pomodoroTitle.value) >= 10)
+const hasOptinPomodoros = computed(() => store.getters.hasOptinPomodoros)
+const killMultiMonitor = computed(() => store.getters.killMultiMonitor)
+
+const pomodoroButtonText = computed(() => {
+  if (alarmOn.value) { return 'Stop alarm' }
+
+  if (pomodoroPromptActivated.value) {
+    const wordCount = Misc.countUniqueWords(pomodoroTitle.value)
+    return wordCount >= 10 ? 'Start pomodoro' : `${wordCount}/10 word description`
+  }
+
+  return 'Taking a break'
+})
+
+const pomodoroPlaceholder = computed(() => {
+  const placeholder: string = store.getters.pomodoroTitle
+  return String(placeholder).trim() === '' ? 'Type what this pomodoro is for' : placeholder
+})
+
+const blockList = computed(() => {
+  const list = [
+    blockedTasks.value.length > 0,
+    isTimeBlocked.value,
+    blockingPomodoros.value.length > 0
+  ]
+
+  list.forEach(block => assert(typeof block === 'boolean'))
+  return list
+})
+
+const needsBlocking = computed(() => blockList.value.includes(true))
+
+const allowText = computed(() => {
+  if (state.value === BLOCK_STATES.blocked || state.value === BLOCK_STATES.waiting) {
+    return 'Wait a while'
+  }
+
+  if (state.value === BLOCK_STATES.waited || state.value === BLOCK_STATES.allowing) {
+    return 'Gimme a while'
+  }
+
+  return 'Meh'
+})
+
+const progress = computed(() => Math.min(Math.max(timeWaited.value / maxWait.value, 0), 1))
+
+const taskColumns: TableColumn[] = [
+  { key: 'name', label: 'Name', class: 'table-column column-name' },
+  { key: 'program', label: 'Application', class: 'table-column' },
+  { key: 'CPU', label: 'CPU', class: 'table-column', numeric: true }
+]
+
+const pomodoroColumns: TableColumn[] = [
+  { key: 'duration', label: 'Duration', class: 'table-column column-name', numeric: true },
+  { key: 'shortBreak', label: 'Short Break', class: 'table-column pomodoro-break', numeric: true },
+  { key: 'longBreak', label: 'Long Break', class: 'table-column', numeric: true }
+]
+
+const timeBlockColumns: TableColumn[] = [
+  { key: 'startTime', label: 'Start Time', class: 'table-column column-name' },
+  { key: 'endTime', label: 'End Time', class: 'table-column' },
+  { key: 'startWait', label: 'Start Wait', class: 'table-column', numeric: true }
+]
+
+/** the pomodoro tables are described by rule fields, the table wants plain rows */
+const pomodoroRows = computed(() => blockingPomodoros.value.map((rule, index) => ({
+  ID: `${rule.getID()}-${index}`,
+  duration: rule.duration,
+  shortBreak: rule.shortBreak,
+  longBreak: rule.longBreak
+})))
+
+const timeBlockRows = computed(() => timeBlocks.value.map((rule, index) => ({
+  ID: `${rule.getID()}-${index}`,
+  rule
+})))
+
+function pomodoroDone (pomodoroNo: number): boolean {
+  return pomodoroNo > pomodoroNow.value
+}
+
+function isCurrentPomodoro (pomodoroNo: number): boolean {
+  return pomodoroNo === pomodoroNow.value
+}
+
+function removeOptins (): void {
+  store.commit('removeOptinPomodoros')
+}
+
+function multiMonitorTimePassed (): number {
+  const timeNow = Misc.getTimePassed()
+
+  if (displayCount.value <= 1) { return -1 }
+
+  const start = Math.max(blockStart.value, multiMonitorStart.value)
+  if (start === -1) { return -1 }
+
+  return timeNow - start
+}
+
+async function runMonitorLoop (): Promise<void> {
+  while (!destroyed) {
+    if (!killMultiMonitor.value || displayCount.value === 1) {
+      monitorTimeLeft.value = -1
+    } else {
+      const timePassed = multiMonitorTimePassed()
+      monitorTimeLeft.value = Math.ceil(Math.max(monitorWait - timePassed, 0))
+    }
+
+    await Misc.sleepAsync(250)
+  }
+}
+
+function getTimeLeft (
+  pomodoroDurationMins: number,
+  breakDurationMins: number,
+  isLongbreak: boolean,
+  now: Date
+): string {
+  const pomodoroDuration = pomodoroDurationMins * 60
+  const breakDuration = breakDurationMins * 60
+  const timeNow = now.getTime()
+  const pomodoroNo: number = store.getters.pomodoroNo
+
+  if (isLongbreak !== (pomodoroNo === 3)) {
+    return `${breakDurationMins}m`
+  }
+
+  const pomodoroStart: number = store.getters.pomodoroStart
+  const breakStart = pomodoroStart + pomodoroDuration * 1000
+  const secondsLeft = Misc.getSecondsLeft(breakStart, breakDuration, timeNow)
+
+  const mins = Math.floor(secondsLeft / 60)
+  const secs = secondsLeft % 60
+  return `${mins}m${secs}s / ${breakDurationMins}m`
+}
+
+async function resetPomodoros (): Promise<void> {
+  store.commit('resetPomodoros')
+}
+
+async function startPomodoro (): Promise<void> {
+  loading.value = true
+  await Misc.sleepAsync(300)
+
+  if (alarmOn.value) {
+    alarmOn.value = false
+  } else if (!pomodoroTitleValid.value) {
+    toast.open({
+      message: 'Pomodoro requires 10-word explanation',
+      type: 'is-danger'
+    })
+  } else {
+    await store.dispatch('startPomodoro', pomodoroTitle.value)
+  }
+
+  loading.value = false
+}
+
+function timeSinceStart (): number {
+  return (Date.now() - (store.getters.firstOpened as Date).getTime()) / 1000
+}
+
+function clickAllow (): void {
+  lastUpdate.value = Misc.getTimePassed()
+
+  if (state.value === BLOCK_STATES.blocked) {
+    setBlockState(BLOCK_STATES.waiting)
+  } else if (state.value === BLOCK_STATES.waited) {
+    setBlockState(BLOCK_STATES.allowing)
+  } else {
+    throw new Error(`INVALID STATE ${state.value}`)
+  }
+}
+
+function lockScreen (): void {
+  if (LIVE === false) {
+    return
+  }
+
+  if (PLATFORM === 'win32') {
+    exec('rundll32.exe user32.dll,LockWorkStation')
+  } else {
+    exec('gnome-screensaver-command --lock')
+  }
+}
+
+async function removeTasks (): Promise<void> {
+  loading.value = true
+
+  for (const task of blockedTasks.value) {
+    try {
+      await PS.kill(task.pid)
+    } catch (err) {
+      console.log('KILL FAILED', err)
     }
   }
+
+  await store.dispatch('updater')
+  loading.value = false
+}
+
+function setBlockState (nextState: BlockState): void {
+  assert(BLOCK_STATES.includes(nextState))
+
+  if (nextState === BLOCK_STATES.blocked) {
+    blockStart.value = Misc.getTimePassed()
+  } else if (nextState === BLOCK_STATES.unblocked) {
+    blockStart.value = -1
+  }
+
+  state.value = nextState
+}
+
+onMounted(async () => {
+  let fullscreen = false
+  let taskData: [number, Task[]] = [0, []]
+
+  // the leading semicolon keeps ASI from gluing this call onto the line above
+  ;(async () => {
+    while (!destroyed) {
+      const buildUpAllowance = !(
+        state.value === BLOCK_STATES.blocked ||
+        state.value === BLOCK_STATES.allowing
+      )
+      taskData = await store.dispatch('checkBlockedTasks', buildUpAllowance)
+      taskCheckCounter++
+      await Misc.sleepAsync(250)
+    }
+  })()
+
+  ;(async () => {
+    let prevTaskCheckCounter = 0
+
+    while (!destroyed) {
+      dateNow.value = new Date()
+      const [taskMaxWait, blockedTasksSnapshot] = taskData
+
+      if (prevTaskCheckCounter !== taskCheckCounter) {
+        prevTaskCheckCounter = taskCheckCounter
+        blockedTasks.value = blockedTasksSnapshot
+      }
+
+      const [timeBlocked, timeMaxWait, timeBlocksSnapshot] = await store.dispatch('checkTimeBlocked')
+      await Misc.sleepAsync(1)
+      isTimeBlocked.value = timeBlocked
+
+      const [activatePrompt, activateBreakNow, maxPomodoroWait, pomodoroSnapshot] =
+        await store.dispatch('checkPomodoroBlocked')
+
+      let longestBreak = 0
+      let longestDuration = 0
+      for (const pomodoro of pomodoroSnapshot as PomodoroRule[]) {
+        longestBreak = Math.max(longestBreak, pomodoro.longBreak)
+        longestDuration = Math.max(longestDuration, pomodoro.duration)
+      }
+
+      longestPomodoroBreak.value = longestBreak
+      longestPomodoroDuration.value = longestDuration
+      blockingPomodoros.value = pomodoroSnapshot
+
+      if (!activateBreak.value && activateBreakNow) {
+        // a pomodoro break just started, lock the screen
+        lockScreen()
+      }
+
+      activateBreak.value = activateBreakNow
+      store.commit('updateLastTime', true)
+
+      if (activatePrompt !== pomodoroPromptActivated.value) {
+        pomodoroPromptActivated.value = activatePrompt
+
+        if (activatePrompt === true) {
+          pomodoroTitle.value = ''
+          if (pomodoroSnapshot.length > 0) {
+            alarmOn.value = true
+            electronWindow.webContents.focus()
+            electronWindow.focus()
+          }
+        } else {
+          electronWindow.webContents.focus()
+          electronWindow.focus()
+          alarmOn.value = false
+        }
+      }
+
+      await Misc.sleepAsync(1)
+
+      if (alarmOn.value) {
+        const scale: number = store.getters.audioLevel / 100
+
+        if (!audio.playing()) {
+          audioStart.value = Misc.getTimePassed()
+          audio.volume(scale)
+          audio.play()
+        } else {
+          const timeNow = Misc.getTimePassed()
+          const timePassed = Math.max(timeNow - (audioStart.value ?? timeNow), 0)
+          const fade = Math.min(1, 8 / timePassed)
+          audio.volume(scale * fade)
+        }
+      } else {
+        audio.pause()
+      }
+
+      await Misc.sleepAsync(1)
+      timeBlocks.value = timeBlocksSnapshot
+      maxWait.value = Math.max(taskMaxWait, timeMaxWait, maxPomodoroWait)
+
+      if (!needsBlocking.value) {
+        setBlockState(BLOCK_STATES.unblocked)
+      }
+
+      if (state.value === BLOCK_STATES.unblocked) {
+        fullscreen = false
+        electronWindow.setAlwaysOnTop(false)
+        electronWindow.setFullScreen(false)
+        drainMultiplier.value = 1
+        timeWaited.value = 0
+        lastUpdate.value = -1
+
+        if (needsBlocking.value) {
+          setBlockState(BLOCK_STATES.blocked)
+        }
+      } else if (state.value === BLOCK_STATES.allowing) {
+        fullscreen = false
+        electronWindow.setAlwaysOnTop(false)
+        electronWindow.setFullScreen(false)
+      } else {
+        if (fullscreen === false) {
+          fullscreen = true
+          electronWindow.minimize()
+          electronWindow.focus()
+        }
+
+        if (LIVE) {
+          electronWindow.setAlwaysOnTop(true)
+          electronWindow.setFullScreen(true)
+          electronWindow.webContents.focus()
+          electronWindow.focus()
+        }
+      }
+
+      await Misc.sleepAsync(1)
+
+      if (lastUpdate.value !== -1) {
+        const wait = Misc.getTimePassed() - lastUpdate.value
+        lastUpdate.value = Misc.getTimePassed()
+
+        if (state.value === BLOCK_STATES.waiting) {
+          timeWaited.value += wait * WAIT_DISCOUNT
+          if (timeWaited.value >= maxWait.value) {
+            lastUpdate.value = -1
+            setBlockState(BLOCK_STATES.waited)
+          }
+        } else if (state.value === BLOCK_STATES.allowing) {
+          timeWaited.value -= wait * drainMultiplier.value
+          if (timeWaited.value < 0) {
+            lastUpdate.value = -1
+            setBlockState(BLOCK_STATES.blocked)
+            drainMultiplier.value *= 1.2
+          }
+        }
+      }
+
+      await Misc.sleepAsync(1)
+
+      const displays = remote.screen.getAllDisplays()
+      const displayTotal = displays.length
+
+      if (displayTotal !== displayCount.value) {
+        displayCount.value = displayTotal
+
+        if (displayTotal === 1) {
+          multiMonitorStart.value = -1
+        } else {
+          multiMonitorStart.value = Misc.getTimePassed()
+        }
+      }
+
+      await Misc.sleepAsync(1)
+
+      if (monitorTimeLeft.value === 0) {
+        await removeTasks()
+      }
+
+      emit('on-state', state.value)
+      emit('block-progress', progress.value)
+      electronWindow.setMenuBarVisibility(true)
+      await Misc.sleepAsync(250)
+    }
+  })()
+
+  void runMonitorLoop()
+})
+
+onBeforeUnmount(() => {
+  destroyed = true
+  audio.pause()
+})
+
+void props
 </script>
 
 <style lang="scss" scoped>
 @import "~bulma";
-@import "~buefy/src/scss/buefy";
 @import "@/assets/scss/vars.scss";
 
 .invisible {

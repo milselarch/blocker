@@ -1,4 +1,4 @@
-import TaskRule from '@/components/rules/TaskRule.js'
+import TaskRule from '@/components/rules/TaskRule'
 import { makeStore } from '../helpers/store'
 import { freezeClock } from '../helpers/clock'
 

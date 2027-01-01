@@ -1,16 +1,11 @@
 <template>
-  <div
-    class="names"
-    v-bind:class="{
-      active: ruledata === activerule
-    }"
-  >
+  <div class="names" :class="{ active: ruledata === activerule }">
     <p>
       <span id="duration">{{ duration }}</span>
       <span id="time-left">{{ timeLeftMsg }}</span>
-      <button 
+      <button
         @click="start" id="start"
-        v-bind:class="{disabled: disabled}"
+        :class="{ disabled }"
       >start</button>
     </p>
     <p class="break-times">
@@ -20,88 +15,52 @@
   </div>
 </template>
 
-<script>
-  import Misc from '@/misc.js'
-  import { setTimeout } from 'timers'
-  import PomodoroRule from './PomodoroRule'
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useStore } from 'vuex'
+import Misc from '@/misc'
+import type PomodoroRule from './PomodoroRule'
 
-  setTimeout(() => {
-    console.log(Misc)
-  })
+const props = defineProps<{
+  ruledata: PomodoroRule
+  activerule: PomodoroRule | null
+}>()
 
-  export default {
-    name: 'pomodoro-rule-card',
+const store = useStore()
+const timeLeftMsg = ref('')
+let destroyed = false
 
-    data: () => ({
-      timeLeftMsg: ''
-    }),
+const duration = computed(() => `${props.ruledata.duration}min`)
+const shortBreak = computed(() => `${props.ruledata.shortBreak}`)
+const longBreak = computed(() => `${props.ruledata.longBreak}`)
 
-    computed: {
-      duration () {
-        if (this.ruledata === undefined) { return 'meh' }
-        return `${this.ruledata.duration}min`
-      },
-      shortBreak () {
-        if (this.ruledata === undefined) { return 'meh' }
-        return `${this.ruledata.shortBreak}`
-      },
-      longBreak () {
-        if (this.ruledata === undefined) { return 'meh' }
-        return `${this.ruledata.longBreak}`
-      },
+const disabled = computed(() => {
+  const ID = props.ruledata.getID()
+  return !props.ruledata.optIn || (
+    Object.prototype.hasOwnProperty.call(store.getters.getOptIns, ID)
+  )
+})
 
-      disabled () {
-        if (this.ruledata === undefined) { return true }
-        const ID = this.ruledata.getID()
+function start (): void {
+  store.commit('addOptInPomodoro', props.ruledata)
+}
 
-        return !this.ruledata.optIn || (
-          this.$store.getters.getOptIns.hasOwnProperty(ID)
-        )
-      }
-    },
+function getTimeLeft (): void {
+  const pomodoroStart: number = store.getters.pomodoroStart
+  const secondsLeft = props.ruledata.secondsLeft(pomodoroStart, props.ruledata.duration * 60)
+  const mins = Math.floor(secondsLeft / 60)
+  const secs = secondsLeft % 60
+  timeLeftMsg.value = `${mins}m${secs}s`
+}
 
-    beforeDestroy () {
-      this.isDestroyed = true
-    },
-
-    async created () {
-      const self = this;
-
-      (async () => {
-        while (!self.isDestroyed) {
-          self.getTimeLeft()
-          await Misc.sleepAsync(250)
-        }
-      })()
-    },
-
-    methods: {
-      start () {
-        if (this.ruledata === undefined) { return }
-        this.$store.commit('addOptInPomodoro', this.ruledata)
-        console.log('ADDED POMODORO')
-      },
-
-      getTimeLeft () {
-        if (this.ruledata === undefined) { return '' }
-        const pomodoroStart = this.$store.getters.pomodoroStart
-        const duration = this.ruledata.duration * 60
-        const secondsLeft = this.ruledata.secondsLeft(
-          pomodoroStart, duration
-        )
-
-        // console.log('SECSLEGT', pomodoroStart, duration)
-        const mins = Math.floor(secondsLeft / 60)
-        const secs = secondsLeft % 60
-        this.timeLeftMsg = `${mins}m${secs}s`
-      }
-    },
-
-    props: {
-      ruledata: new PomodoroRule({}),
-      activerule: null
-    }
+onMounted(async () => {
+  while (!destroyed) {
+    getTimeLeft()
+    await Misc.sleepAsync(250)
   }
+})
+
+onBeforeUnmount(() => { destroyed = true })
 </script>
 
 <style lang="scss" scoped>

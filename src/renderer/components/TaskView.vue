@@ -1,156 +1,100 @@
 <template>
   <div id="wrapper">
-    <!--
-    <p>{{ JSON.stringify(tasks) }}</p>
-    -->
-    <b-table
-      :data="tasks"
-      :selected="selected"
-      :loading="(tasks.length === 0) || blocking"
+    <DataTable
+      class="tasks-table"
+      :rows="tasks"
+      :columns="columns"
+      :loading="tasks.length === 0 || blocking"
       default-sort="CPU"
       default-sort-direction="desc"
-      class="tasks-table"
-      @select="onRowSelect"
     >
-      <template slot-scope="props" class="table-row">
-        <b-table-column
-          field="windowTitle" label="Name"
-          class="table-column column-name"
+      <template #cell-block="{ row }">
+        <button
+          class="button is-danger block-button"
+          @click="makeNewRule(row)"
         >
-          {{ props.row.name }}
-        </b-table-column>
-
-        <b-table-column
-          field="imageName" label="Application"
-          class="table-column"
-        >
-          {{ props.row.program }}
-        </b-table-column>
-
-        <b-table-column
-          field="CPU" label="CPU" :visible="true"
-          class="table-column"
-          sortable numeric
-        >
-          {{ Number(props.row.CPU) }}
-        </b-table-column>
-
-        <b-table-column
-          label="Block"
-          class="table-column"
-        >
-          <button
-            class="button is-danger block-button"
-            v-on:click="makeNewRule(props.row)"
-          >
-            <!-- <p>Block&nbsp;</p> -->
-            <font-awesome-icon icon="ban" class="icon alt">
-            </font-awesome-icon>
-          </button>
-        </b-table-column>
-
-        <!--
-        <b-table-column
-          field="pid" label="PID"
-          class="table-column"
-        >
-          {{ props.row.pid }}
-        </b-table-column>
-        -->
+          <font-awesome-icon icon="ban" class="icon alt" />
+        </button>
       </template>
-    </b-table>
+    </DataTable>
   </div>
 </template>
 
-<script>
-  import Misc from '@/misc.js'
-  import TaskRule from './rules/TaskRule.js'
-  import { setTimeout } from 'timers'
-  import { Toast } from 'buefy/dist/components/toast'
-  const getPpid = require('parent-process-pid')
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useStore } from 'vuex'
+import { toast } from '@/toast'
+import DataTable from '@/components/ui/DataTable.vue'
+import type { TableColumn } from '@/components/ui/DataTable.vue'
+import Misc from '@/misc'
+import TaskRule from './rules/TaskRule'
+import type { Task } from './tasky'
 
-  console.log('TASKRULE', TaskRule)
+const emit = defineEmits<{ (event: 'new-rule', rule: TaskRule): void }>()
+const store = useStore()
+const remote = require('@electron/remote')
+const getPpid = require('parent-process-pid')
 
-  const remote = require('@electron/remote')
+const BLOCKED_PIDS = [
+  remote.getCurrentWebContents().getOSProcessId(),
+  remote.process.pid
+]
 
-  const BLOCKED_PIDS = [
-    remote.getCurrentWebContents().getOSProcessId(),
-    remote.process.pid
-  ]
+const columns: TableColumn[] = [
+  { key: 'name', label: 'Name', class: 'table-column column-name' },
+  { key: 'program', label: 'Application', class: 'table-column' },
+  { key: 'CPU', label: 'CPU', class: 'table-column', sortable: true, numeric: true },
+  { key: 'block', label: 'Block', class: 'table-column' }
+]
 
-  export default {
-    name: 'taskview',
-    components: { },
+const tasks = ref<Task[]>([])
+const blocking = ref(false)
+let destroyed = false
 
-    data: () => ({
-      blocking: false,
-      isDestroyed: false,
-      selected: null,
-      tasks: [],
-      test: false
-    }),
+async function makeNewRule (row: Record<string, any>): Promise<void> {
+  const task = row as unknown as Task
+  blocking.value = true
 
-    mounted () {
-      const self = this
-      // console.log('STATEC', this.$store)
-      // console.log('ON CREATE TASKS', `${self.tasks}`)
-      setTimeout(async () => {
-        while (!self.isDestroyed) {
-          // console.log('NEW TASKS', self.tasks)
-          // console.log('m', self.$store.getters.tasks)
-          self.tasks = self.$store.getters.tasks
-          await Misc.sleepAsync(300)
-        }
-      }, 0)
-    },
-
-    beforeDestroy () {
-      this.isDestroyed = true
-    },
-
-    methods: {
-      open (link) {
-        this.$electron.shell.openExternal(link)
-      },
-      onRowSelect () {
-        console.log('SELECTED')
-        // this.selected = []
-      },
-      async makeNewRule (task) {
-        this.blocking = true
-        const pidList = []
-        let ppid = task.pid
-        while (ppid !== null) {
-          pidList.push(ppid)
-          ppid = await getPpid(ppid)
-        }
-
-        const taskPartOfBlocker = pidList.reduce((acc, pid) => {
-          return acc || (BLOCKED_PIDS.indexOf(pid) !== -1)
-        }, false)
-
-        if (taskPartOfBlocker) {
-          Toast.open({
-            message: "I ain't gonna block myself! Owo",
-            type: 'is-danger'
-          })
-        } else {
-          const newRule = new TaskRule({
-            name: task.name,
-            programName: task.program,
-            platform: task.platform
-          })
-
-          await this.$store.dispatch('addNewRule', newRule)
-          await Misc.sleepAsync(100)
-          this.$emit('new-rule', newRule)
-          // this.open("")
-        }
-
-        this.blocking = false
-      }
-    }
+  const pidList: Array<number | string> = []
+  let ppid: number | string | null = task.pid
+  while (ppid !== null) {
+    pidList.push(ppid)
+    ppid = await getPpid(ppid)
+    if (ppid !== null) { ppid = Number(ppid) }
   }
+
+  const taskPartOfBlocker = pidList.reduce<boolean>((acc, pid) => {
+    return acc || (BLOCKED_PIDS.indexOf(pid) !== -1)
+  }, false)
+
+  if (taskPartOfBlocker) {
+    toast.open({
+      message: "I ain't gonna block myself! Owo",
+      type: 'is-danger'
+    })
+  } else {
+    const newRule = new TaskRule({
+      name: task.name,
+      programName: task.program,
+      platform: task.platform
+    })
+
+    await store.dispatch('addNewRule', newRule)
+    await Misc.sleepAsync(100)
+    emit('new-rule', newRule)
+  }
+
+  blocking.value = false
+}
+
+onMounted(async () => {
+  while (!destroyed) {
+    tasks.value = store.getters.tasks
+    await Misc.sleepAsync(300)
+  }
+})
+
+onBeforeUnmount(() => { destroyed = true })
 </script>
 
 <style lang="scss" scoped>
@@ -160,7 +104,7 @@ tr.task, tr.task * {
   font-family: "Abel"
 }
 
-th, th * {
+:deep(th), :deep(th *) {
   font-family: "Abel"
 }
 
@@ -169,7 +113,9 @@ div.tasks-table {
   /* background-color: red; */
 }
 
-td.table-column {
+// the cells belong to DataTable (a child component), so the scoped rule has to
+// reach into it
+:deep(td.table-column) {
   vertical-align: middle;
   word-break: break-all;
 

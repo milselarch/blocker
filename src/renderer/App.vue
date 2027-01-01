@@ -1,184 +1,114 @@
 <template>
   <div id="app">
     <BlockView
-      v-on:on-state="onStateChange"
-      v-on:block-progress="onBlockProgress"
-      :allowVisible="allowBlock"
+      @on-state="onStateChange"
+      @block-progress="onBlockProgress"
+      :allow-visible="allowBlock"
       class="blocked"
     />
 
-    <div
-      id="content"
-      v-bind:class="{
-        padded: blockState !== BLOCK_STATES.unblocked
-      }"
-    >
-      <b-tabs 
-        position="is-centered"
-        class="tabs-block"
-        v-model="tabIndex"
-        v-on:change="onTabChange"
-        type="is-boxed"
-        :hoverable="true"
-      >
-        <b-tab-item
-          v-for="tabName in tabNames"
-          v-bind:key = "tabName"
-          class="main-tab-item" 
-          :label="tabName"
-        >
-          <template slot="header" class="tab-header">
-            <div class="tab-wrapper">
-              <span class="tab-head-name"> {{ tabName }} </span>
-              <font-awesome-icon 
-                :icon="tabs[tabName].icon"
-                class="icon alt"
-              >
-              </font-awesome-icon>
-            </div>
-          </template>
+    <div id="content" :class="{ padded: blockState !== BLOCK_STATES.unblocked }">
+      <div class="tabs is-centered is-boxed tabs-block">
+        <ul>
+          <li
+            v-for="(tabName, index) in tabNames"
+            :key="tabName"
+            :class="{ 'is-active': tabIndex === index }"
+            class="main-tab-item"
+          >
+            <a @click="onTabChange(index)">
+              <div class="tab-wrapper">
+                <span class="tab-head-name">{{ tabName }}</span>
+                <font-awesome-icon :icon="tabs[tabName].icon" class="icon alt" />
+              </div>
+            </a>
+          </li>
+        </ul>
+      </div>
 
-        </b-tab-item>
-      </b-tabs>
-
-      <router-view 
+      <!-- one view per tab, all kept mounted: the views poll the store in
+           their own loops, so unmounting them on tab changes would stop them -->
+      <router-view
+        v-for="tabName in tabNames"
+        :key="tabName"
+        :name="tabName"
         class="tab-content"
-        :name="tabViewName"
-        v-on:new-rule="addNewRule"
-      >
-      </router-view>
+        v-show="tabViewName === tabName"
+        @new-rule="addNewRule"
+      />
+
+      <ToastHost />
     </div>
 
-    <!-- {{ [ENV, LIVE] }} -->
-
-    <div
-      id="progress"
-      v-bind:class="{
-        invisible: this.blockState === BLOCK_STATES.unblocked
-      }"
-    >
+    <div id="progress" :class="{ invisible: blockState === BLOCK_STATES.unblocked }">
       <div
         class="progress-fill"
-        v-bind:style="{
-          'flex-basis': (100 * blockProgress) + '%'
-        }"
-        v-bind:class="{
-          depleting: blockState === BLOCK_STATES.allowing
-        }"
+        :style="{ 'flex-basis': (100 * blockProgress) + '%' }"
+        :class="{ depleting: blockState === BLOCK_STATES.allowing }"
       ></div>
     </div>
-
   </div>
 </template>
 
-<script>
-  import BlockView from '@/components/BlockView'
-  import Misc from '@/misc.js'
-  import BLOCK_STATES from '@/components/blockStates'
-  // const ON_DEATH = require('death')
-  // const OS = require('os')
-  // const { exec } = require('child_process')
-  // const { remote } = require('electron')
-  // const platform = OS.platform()
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useStore } from 'vuex'
+import BlockView from '@/components/BlockView.vue'
+import ToastHost from '@/components/ui/ToastHost.vue'
+import Misc from '@/misc'
+import BLOCK_STATES from '@/components/blockStates'
+import type { BlockState } from '@/components/blockStates'
+import type TaskRule from '@/components/rules/TaskRule'
 
-  /*
-  ON_DEATH((signal, err) => {
-    if (
-      (process.env.NODE_ENV === 'production') ||
-      (process.env.LIVE === 'true')
-    ) {
-      // clean up code here
-      // console.log('ACTIVATE SHUT DOWN')
-      if (platform === 'win32') {
-        exec('shutdown /s /t 0')
-      } else {
-        exec('shutdown -h now')
-      }
-    }
-  })
-  */
+const store = useStore()
 
-  const PROC = process
-  const ENV = process.env.NODE_ENV
-  const LIVE = process.env.LIVE
-  // enable dev tools
-  // remote.BrowserWindow.getFocusedWindow().webContents.openDevTools()
-  
-  const TABS = {
-    Programs: {icon: 'window-restore'},
-    Rules: {icon: 'shield-alt'},
-    Settings: {icon: 'cog'}
+const TABS: Record<string, { icon: string }> = {
+  Programs: { icon: 'window-restore' },
+  Rules: { icon: 'shield-alt' },
+  Settings: { icon: 'cog' }
+}
+
+const tabNames = Object.keys(TABS)
+const tabs = TABS
+
+const blockProgress = ref(0)
+const blockState = ref<BlockState>('unblocked')
+const allowBlock = ref(true)
+const tabViewName = ref(tabNames[0])
+const tabIndex = ref(0)
+
+let destroyed = false
+
+function onBlockProgress (progress: number): void {
+  blockProgress.value = progress
+}
+
+function onStateChange (state: BlockState): void {
+  blockState.value = state
+}
+
+function onTabChange (tabNo: number): void {
+  tabIndex.value = tabNo
+  tabViewName.value = tabNames[tabNo]
+}
+
+function addNewRule (newRule: TaskRule): void {
+  tabIndex.value = tabNames.indexOf('Rules')
+  tabViewName.value = 'Rules'
+  void newRule
+}
+
+onMounted(async () => {
+  await store.dispatch('onStart')
+
+  while (!destroyed) {
+    await store.dispatch('updateUnlocks')
+    await store.dispatch('updater')
+    await Misc.sleepAsync(250)
   }
+})
 
-  const TAB_NAMES = Object.keys(TABS)
-  const ALLOW_RESET = false
-  console.log('STATESR')
-
-  export default {
-    name: 'blocker-app',
-
-    data: () => ({
-      proc: PROC,
-      ENV: ENV,
-      LIVE: LIVE,
-
-      blockProgress: 0,
-      BLOCK_STATES: BLOCK_STATES,
-      blockState: BLOCK_STATES.unblocked,
-
-      allowBlock: true,
-      tabNames: TAB_NAMES,
-      tabViewName: TAB_NAMES[0],
-      tabIndex: 0,
-      tabs: TABS,
-
-      isDestroyed: false
-    }),
-
-    beforeDestroy () {
-      this.isDestroyed = true
-    },
-
-    async created () {
-      const self = this
-      if (ALLOW_RESET) {
-        await self.$store.dispatch('reset')
-      }
-
-      (async () => {
-        await self.$store.dispatch('onStart')
-
-        while (!self.isDestroyed) {
-          await self.$store.dispatch('updateUnlocks')
-          await self.$store.dispatch('updater')
-          await Misc.sleepAsync(250)
-        }
-      })()
-    },
-
-    methods: {
-      onBlockProgress: function (blockProgress) {
-        this.blockProgress = blockProgress
-      },
-      onStateChange: function (blockState) {
-        this.blockState = blockState
-      },
-
-      onTabChange: function (tabNo) {
-        console.log(`TAB CHANGE NO ${tabNo}`)
-        this.tabViewName = this.tabNames[tabNo]
-      },
-      addNewRule: async function (newRule) {
-        console.log('RULE ACQUISITION', newRule)
-        // this.$store.commit('setNewRule', newRule)
-        this.tabIndex = TAB_NAMES.indexOf('Rules')
-      }
-    },
-
-    components: {
-      BlockView
-    }
-  }
+onBeforeUnmount(() => { destroyed = true })
 </script>
 
 <style lang="scss">
@@ -199,9 +129,11 @@
     "twitter": ($twitter, $twitter-invert)
   );
 
-  // Import Bulma and Buefy styles
+  // Import Bulma and buefy's stylesheet. buefy itself is vendored under
+  // assets/scss/buefy (see the README there): the package is Vue 2 only and
+  // cannot be installed next to vue 3.
   @import "~bulma";
-  @import "~buefy/src/scss/buefy";
+  @import "@/assets/scss/buefy/buefy";
 
   $progBarHeight: 8px;
 
@@ -247,6 +179,10 @@
       display: flex;
       flex-direction: column;
       height: 100vh;
+
+      & > div.tabs {
+        flex-shrink: 0;
+      }
 
       &.padded {
         padding-bottom: $progBarHeight;

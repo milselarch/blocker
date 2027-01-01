@@ -1,10 +1,10 @@
 import fs from 'fs'
 import path from 'path'
-import RuleMaker from '@/components/rules/RuleMaker.js'
-import TaskRule from '@/components/rules/TaskRule.js'
-import TimeRule from '@/components/rules/TimeRule.js'
-import PomodoroRule from '@/components/rules/PomodoroRule.js'
-import RemoteRule from '@/components/rules/RemoteRule.js'
+import RuleMaker from '@/components/rules/RuleMaker'
+import TaskRule from '@/components/rules/TaskRule'
+import TimeRule from '@/components/rules/TimeRule'
+import PomodoroRule from '@/components/rules/PomodoroRule'
+import RemoteRule from '@/components/rules/RemoteRule'
 
 /**
  * The rules are the only thing the user would really lose, and they live on

@@ -40,7 +40,9 @@ const diagnostics = []
 
 const INSPECT = `(() => {
   const root = document.querySelector('#app')
-  const vm = root && root.__vue__
+  // vue 3 exposes the app instance on the mount container
+  const app = root && root.__vue_app__
+  const vm = app ? { $store: app.config.globalProperties.$store } : null
   const style = (selector, property) => {
     const el = document.querySelector(selector)
     return el ? getComputedStyle(el).getPropertyValue(property) : null
@@ -155,14 +157,16 @@ app.whenReady().then(async () => {
     if (fakeTasks) {
       // feed the process scanner some fake tasks so the table actually renders
       await win.webContents.executeJavaScript(`(() => {
-        document.querySelector('#app').__vue__.$store._actions.updater = [() => Promise.resolve([])]
+        const store = document.querySelector('#app').__vue_app__.config.globalProperties.$store
+      store._actions.updater = [() => Promise.resolve([])]
         return true
       })()`)
       // let an already running scan finish before we replace its result
       await sleep(1500)
 
       await win.webContents.executeJavaScript(`(() => {
-        document.querySelector('#app').__vue__.$store.commit('setNewTasks', [
+        const store = document.querySelector('#app').__vue_app__.config.globalProperties.$store
+        store.commit('setNewTasks', [
           { name: 'Visual Studio Code', program: 'code', CPU: 42, pid: 1001, platform: process.platform },
           { name: 'Mozilla Firefox', program: 'firefox', CPU: 12, pid: 1002, platform: process.platform }
         ])

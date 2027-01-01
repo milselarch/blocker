@@ -3,168 +3,116 @@
     <input
       id="duration"
       v-model="startWait"
-      v-bind:class = "{
-        invalid: !startWaitValid
-      }"
+      :class="{ invalid: !startWaitValid }"
     />
     <p id="duration-label">Start wait duration (seconds)</p>
 
     <input
       id="duration"
       v-model="blockDuration"
-      v-bind:class = "{
-        invalid: !blockDurationValid
-      }"
+      :class="{ invalid: !blockDurationValid }"
     />
     <p id="duration-label">Block duration (seconds)</p>
 
     <div class="time-range columns">
       <div id="left-timepicker" class="timepicker column">
-        <b-field label="Start Time">
-          <b-clockpicker v-model="startTime"></b-clockpicker>
-        </b-field>
+        <div class="field">
+          <label class="label">Start Time</label>
+          <TimePicker v-model="startTime" />
+        </div>
       </div>
       <div id="right-timepicker" class="timepicker column">
-        <b-field label="End Time">
-          <b-clockpicker v-model="endTime"></b-clockpicker>
-        </b-field>
+        <div class="field">
+          <label class="label">End Time</label>
+          <TimePicker v-model="endTime" />
+        </div>
       </div>
     </div>
   </div>
 </template>
 
-<script>
-  // require styles
-  import assert from '@/assert.js'
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import moment from 'moment'
+import TimePicker from '@/components/ui/TimePicker.vue'
+import TimeRule from './TimeRule'
 
-  import Misc from '@/misc.js'
-  import TimeRule from './TimeRule'
-  import moment from 'moment'
-  import { setTimeout } from 'timers'
+const props = withDefaults(defineProps<{
+  rule: TimeRule | null
+  baseSavable?: boolean
+}>(), {
+  baseSavable: false
+})
 
-  setTimeout(() => {
-    console.log(Misc)
+const emit = defineEmits<{
+  (event: 'savableUpdate', ruleSavable: boolean, ruleValid: boolean): void
+}>()
+
+const startWait = ref<number | string>(0)
+const blockDuration = ref<number | string>(300)
+const startTime = ref(moment('22:00', 'HH:mm').toDate())
+const endTime = ref(moment('06:00', 'HH:mm').toDate())
+const ruleValid = ref(false)
+const ruleSavable = ref(false)
+
+let currentRule: TimeRule | null = null
+
+const savable = computed(() => ruleSavable.value || props.baseSavable)
+const startWaitValid = computed(() => validDuration(startWait.value))
+const blockDurationValid = computed(() => validDuration(blockDuration.value))
+
+function validDuration (value: number | string): boolean {
+  return String(value).match(/^[0-9]+$/) !== null
+}
+
+function loadRule (rule: TimeRule | null): void {
+  if (rule === null) { return }
+
+  startTime.value = rule.getStartTime(true) as Date
+  endTime.value = rule.getEndTime(true) as Date
+  startWait.value = rule.startWait
+  blockDuration.value = rule.blockDuration
+  currentRule = rule
+}
+
+async function saveRule (): Promise<void> {
+  if (currentRule === null) { return }
+
+  currentRule.setStartTime(startTime.value)
+  currentRule.setEndTime(endTime.value)
+  currentRule.setStartWait(Number(startWait.value))
+  currentRule.setBlockDuration(Number(blockDuration.value))
+  updateSavable()
+}
+
+function updateSavable (): void {
+  if (currentRule === null) { return }
+
+  const hasChanged = currentRule.hasChanged({
+    endTime: endTime.value,
+    startTime: startTime.value,
+    startWait: parseInt(String(startWait.value), 10),
+    blockDuration: parseInt(String(blockDuration.value), 10)
   })
 
-  export default {
-    name: 'rule-detail',
-    RULE_TYPE: TimeRule.RULE_TYPE,
+  ruleValid.value = startWaitValid.value && blockDurationValid.value
+  ruleSavable.value = hasChanged && ruleValid.value
+  emit('savableUpdate', ruleSavable.value, ruleValid.value)
+}
 
-    data: () => ({
-      ruleSavable: false,
-      hasChanged: false,
-      ruleValid: false,
+watch(() => props.rule, (rule) => {
+  loadRule(rule)
+  updateSavable()
+})
 
-      startWait: 0,
-      blockDuration: 300,
-      startTime: moment('22:00', 'HH:mm').toDate(),
-      endTime: moment('6:00', 'HH:mm').toDate()
-    }),
+watch([startTime, endTime, startWait, blockDuration], () => updateSavable())
 
-    computed: {
-      savable () {
-        return this.ruleSavable || this.baseSavable
-      },
+onMounted(() => {
+  loadRule(props.rule)
+  updateSavable()
+})
 
-      startWaitValid () {
-        return this.validDuration(this.startWait)
-      },
-      blockDurationValid () {
-        return this.validDuration(this.blockDuration)
-      }
-    },
-
-    beforeDestroy () {
-      this.isDestroyed = true
-    },
-
-    created () {},
-
-    methods: {
-      validDuration (string) {
-        const match = String(string).match(/^[0-9]+$/)
-        return match !== null
-      },
-
-      loadRule (rule) {
-        assert(rule instanceof TimeRule)
-        if (rule === null) { return }
-
-        this.startTime = rule.getStartTime(true)
-        this.endTime = rule.getEndTime(true)
-        this.startWait = rule.startWait
-        this.blockDuration = rule.blockDuration
-      },
-
-      async saveRule () {
-        this.rule.setStartTime(this.startTime)
-        this.rule.setEndTime(this.endTime)
-        this.rule.setStartWait(Number(this.startWait))
-        this.rule.setBlockDuration(Number(this.blockDuration))
-        this.updateSavable()
-      },
-
-      updateSavable () {
-        const self = this
-        let hasChanged = false
-
-        const newRuleInfo = {
-          endTime: self.endTime,
-          startTime: self.startTime,
-          startWait: parseInt(self.startWait),
-          blockDuration: parseInt(self.blockDuration)
-        }
-
-        // console.log('RINFO', newRuleInfo)
-        hasChanged = self.rule.hasChanged(newRuleInfo)
-
-        self.ruleValid = (
-          self.startWaitValid &&
-          self.blockDurationValid
-        )
-
-        self.ruleSavable = hasChanged && self.ruleValid
-        this.$emit('savableUpdate', self.ruleSavable, self.ruleValid)
-      }
-    },
-
-    watch: {
-      rule (newRule, oldRule) {
-        console.log('RDETAIL', newRule)
-        this.loadRule(newRule)
-        this.updateSavable()
-      },
-
-      startTime (newStartTime, oldStartTime) {
-        this.updateSavable()
-      },
-      endTime (newEndTime, oldEndTime) {
-        this.updateSavable()
-      },
-
-      startWait () {
-        this.updateSavable()
-      },
-      blockDuration () {
-        this.updateSavable()
-      }
-    },
-
-    mounted () {
-      this.loadRule(this.rule)
-    },
-
-    props: {
-      baseSavable: {
-        type: Boolean,
-        default: false
-      },
-      rule: {
-        type: null,
-        default: null
-      }
-    }
-  }
+defineExpose({ saveRule, savable })
 </script>
 
 <style lang="scss" scoped>

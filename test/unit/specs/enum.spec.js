@@ -1,4 +1,4 @@
-import Enum from '@/Enum.js'
+import Enum from '@/Enum'
 
 describe('Enum.js', () => {
   const STATES = Enum('unblocked', 'blocked', 'waiting')
