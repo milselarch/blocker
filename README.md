@@ -225,6 +225,7 @@ src/renderer/main.ts         createApp(): fonts, router, store, mount
 src/renderer/App.vue         tab bar + block overlay wiring
 src/renderer/components/     views (Task/Rules/Settings), BlockView, rule cards+details
 src/renderer/components/ui/  the small Bulma based widget kit that replaced buefy
+src/renderer/assets/scss/buefy/  buefy 0.8.20 stylesheet, vendored (see its README)
 src/renderer/components/rules/  rule classes (Base/Task/Time/Pomodoro/Remote), RuleMaker
 src/renderer/store/          vuex 4 modules + persist.ts (vuex-electron replacement)
 src/renderer/router/         vue-router 4 (hash history, three named views)
@@ -296,10 +297,18 @@ behaviour behind them.
 | vue | 3.5 | composition API, runtime-only bundle |
 | vuex / vue-router | 4.x | vue-router uses hash history |
 | bulma | 0.7.5 | the CSS framework is unchanged; the buefy component layer is gone |
+| buefy (scss only) | 0.8.20 | **vendored** in `src/renderer/assets/scss/buefy/` — the npm package is gone (its `peerDependencies: vue ^2.5.18` breaks `npm ci`) |
 
 `bulma` and `sass` are still pinned so the compiled stylesheet keeps looking the same
 (a bulma 1.x upgrade restyles the whole app). See `overrides` in `package.json` for the
 patched transitive dev dependencies.
+
+`npm ci` must stay clean: buefy was removed from `package.json` and its `src/scss/` was
+copied into the repo (see the README in that folder) because npm 11 refuses to resolve
+buefy 0.8 next to vue 3 (`ERESOLVE`, `peer vue@^2.5.18`). `package-lock.json` also
+carries electron-builder's Windows-only peer packages (`electron-winstaller`,
+`electron-builder-squirrel-windows`) — npm 11 auto-installs peers, so they have to be
+in the lock or `npm ci` fails with "Missing from lock file".
 
 ---
 

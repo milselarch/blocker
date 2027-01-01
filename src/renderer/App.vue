@@ -129,11 +129,11 @@ onBeforeUnmount(() => { destroyed = true })
     "twitter": ($twitter, $twitter-invert)
   );
 
-  // Import Bulma and Buefy styles
+  // Import Bulma and buefy's stylesheet. buefy itself is vendored under
+  // assets/scss/buefy (see the README there): the package is Vue 2 only and
+  // cannot be installed next to vue 3.
   @import "~bulma";
-  // buefy is only used for its stylesheet (the components below are vue 3
-  // rewrites with the same markup), so it stays a dev dependency
-  @import "~buefy/src/scss/buefy";
+  @import "@/assets/scss/buefy/buefy";
 
   $progBarHeight: 8px;
 
