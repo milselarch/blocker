@@ -1,11 +1,28 @@
 <template>
-  <div class="dropdown-menu-host" :class="{ 'is-active': open }" ref="host">
-    <div class="dropdown-trigger" @click="toggle">
+  <div
+    class="dropdown dropdown-menu-animation is-mobile-modal"
+    :class="{ 'is-active': open }"
+    ref="host"
+  >
+    <div
+      role="button"
+      aria-haspopup="true"
+      class="dropdown-trigger"
+      @click="toggle"
+    >
       <slot name="trigger" />
     </div>
 
-    <div class="dropdown-panel" v-if="open">
-      <slot />
+    <div class="background" :aria-hidden="!open" :style="{ display: open ? '' : 'none' }"></div>
+
+    <div
+      class="dropdown-menu"
+      :aria-hidden="!open"
+      :style="{ display: open ? '' : 'none' }"
+    >
+      <div role="list" class="dropdown-content">
+        <slot />
+      </div>
     </div>
   </div>
 </template>
@@ -34,20 +51,3 @@ function onDocumentClick (event: MouseEvent): void {
 onMounted(() => document.addEventListener('click', onDocumentClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 </script>
-
-<style lang="scss" scoped>
-.dropdown-menu-host {
-  position: relative;
-  display: inline-block;
-}
-
-.dropdown-panel {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  z-index: 500;
-  min-width: 12rem;
-  background-color: white;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
-}
-</style>

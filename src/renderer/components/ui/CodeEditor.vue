@@ -1,5 +1,7 @@
 <template>
-  <textarea ref="host" class="code-editor"></textarea>
+  <div class="vue-codemirror">
+    <textarea ref="host" name="codemirror" class="code-editor"></textarea>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -7,11 +9,12 @@
  * CodeMirror 5 wrapper (replaces `vue-codemirror`, which is Vue 2 only).
  * Behaves like the old component: single line, no newlines, emits the value on
  * every change and reports whether a regex is syntactically valid.
+ * The `div.vue-codemirror` root and the `name="codemirror"` textarea keep the
+ * DOM shape of the vue 2 component (existing styles/selectors rely on it).
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CodeMirror from 'codemirror'
 import 'codemirror/lib/codemirror.css'
-import 'codemirror/theme/base16-dark.css'
 import '@/components/rules/modes/HighlightModes'
 
 const props = withDefaults(defineProps<{
@@ -88,8 +91,7 @@ onMounted(() => {
     theme: 'base16-dark',
     scrollbarStyle: null as any,
     lineNumbers: false,
-    readOnly: props.readonly === true || props.readonly === 'nocursor',
-    lineWrapping: true
+    readOnly: props.readonly === true || props.readonly === 'nocursor'
   })
 
   editor.setValue(props.modelValue)

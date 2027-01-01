@@ -104,7 +104,7 @@ tr.task, tr.task * {
   font-family: "Abel"
 }
 
-th, th * {
+:deep(th), :deep(th *) {
   font-family: "Abel"
 }
 
@@ -113,7 +113,9 @@ div.tasks-table {
   /* background-color: red; */
 }
 
-td.table-column {
+// the cells belong to DataTable (a child component), so the scoped rule has to
+// reach into it
+:deep(td.table-column) {
   vertical-align: middle;
   word-break: break-all;
 

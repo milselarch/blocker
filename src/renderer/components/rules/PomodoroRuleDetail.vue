@@ -35,6 +35,7 @@
     <CheckboxInput
       id="usage-checkbox"
       v-model="optIn"
+      type="is-info"
       @update:model-value="onOptInChange"
     >
       <span class="label">Make Pomodoros opt-in</span>

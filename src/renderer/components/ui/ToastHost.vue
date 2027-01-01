@@ -1,13 +1,14 @@
 <template>
-  <div class="toast-host">
+  <div class="toast-container">
     <div
       v-for="message in queue.messages"
       :key="message.id"
       class="toast"
       :class="[message.type, message.position]"
-      @click="dismiss(message.id)"
+      role="alert"
+      :aria-hidden="false"
     >
-      {{ message.message }}
+      <div>{{ message.message }}</div>
     </div>
   </div>
 </template>
@@ -20,31 +21,27 @@ const dismiss = toast.dismiss
 </script>
 
 <style lang="scss" scoped>
-.toast-host {
+.toast-container {
   position: fixed;
   inset: 0;
-  pointer-events: none;
-  z-index: 600;
+  z-index: 1000;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
-  padding-top: 1rem;
-}
+  pointer-events: none;
+  overflow: hidden;
 
-.toast {
-  pointer-events: auto;
-  cursor: pointer;
-  padding: 0.6rem 1rem;
-  color: white;
-  font-family: 'Abel';
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  .toast {
+    pointer-events: auto;
+    cursor: pointer;
+    margin: 0.5rem 0;
+    padding: 0.75em 1.5em;
+    border-radius: 6px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+  }
 
-  &.is-danger { background-color: #f14668; }
-  &.is-warning { background-color: #ffdd57; color: #333; }
-  &.is-info { background-color: #58b7ff; }
-  &.is-success { background-color: #48c774; }
-
-  &.is-bottom { margin-top: auto; margin-bottom: 1rem; }
+  .is-bottom {
+    margin-top: auto;
+  }
 }
 </style>

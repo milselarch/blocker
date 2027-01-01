@@ -46,6 +46,7 @@
     <CheckboxButton
       id="usage-checkbox"
       v-model="trackActiveUsage"
+      type="is-info"
       :disabled="!enableAllowance"
       @update:model-value="changeCheckbox"
     >
@@ -62,7 +63,6 @@
       <SwitchToggle
         id="switch"
         v-model="enableAllowance"
-        :rounded="false"
         @update:model-value="onEnableAllowanceChange"
       >
         <p id="allowance-status" :class="{ enabled: enableAllowance }">
@@ -74,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useStore } from 'vuex'
 import Misc from '@/misc'
 import CheckboxButton from '@/components/ui/CheckboxButton.vue'
@@ -111,7 +111,9 @@ const ruleValid = ref(false)
 const ruleSavable = ref(false)
 
 let destroyed = false
-let currentRule: TaskRule | null = null
+// shallowRef (not a plain `let`): the progress computeds below read it and
+// must re-evaluate once the rule arrives.
+const currentRule = shallowRef<TaskRule | null>(null)
 
 const trackActive = computed(() => trackActiveUsage.value)
 
@@ -134,13 +136,15 @@ const nameInputValid = computed(() => inputValid(name.value, nameMode.value))
 const programInputValid = computed(() => inputValid(programName.value, programMode.value))
 
 const progressPercentage = computed(() => {
-  if (currentRule === null) { return 0 }
-  return (100 * allowanceLeft.value) / currentRule.maxAllowance
+  const rule = currentRule.value
+  if (rule === null) { return 0 }
+  return (100 * allowanceLeft.value) / rule.maxAllowance
 })
 
 const progressMessage = computed(() => {
-  if (currentRule === null) { return 'loading...' }
-  return `${Number.parseInt(String(allowanceLeft.value))} / ${currentRule.maxAllowance}`
+  const rule = currentRule.value
+  if (rule === null) { return 'loading...' }
+  return `${Number.parseInt(String(allowanceLeft.value))} / ${rule.maxAllowance}`
 })
 
 const allowanceStatus = computed(() => (
@@ -197,13 +201,14 @@ function loadRule (rule: TaskRule | null): void {
   dailyAllowance.value = rule.dailyAllowance
   maxAllowance.value = rule.maxAllowance
   enableAllowance.value = rule.enableAllowance
-  currentRule = rule
+  currentRule.value = rule
 }
 
 async function saveRule (): Promise<void> {
-  if (currentRule === null) { return }
+  const rule = currentRule.value
+  if (rule === null) { return }
 
-  const changedAllowance = currentRule.hasChanged({
+  const changedAllowance = rule.hasChanged({
     dailyAllowance: Number(dailyAllowance.value),
     enableAllowance: enableAllowance.value,
     maxAllowance: Number(maxAllowance.value)
@@ -211,23 +216,23 @@ async function saveRule (): Promise<void> {
 
   // the allowance has to be compared BEFORE it is overwritten, otherwise
   // hasChanged() is always false
-  currentRule.setName(name.value, nameMode.value)
-  currentRule.setProgram(programName.value, programMode.value)
-  currentRule.setBlockDuration(Number(blockDuration.value))
+  rule.setName(name.value, nameMode.value)
+  rule.setProgram(programName.value, programMode.value)
+  rule.setBlockDuration(Number(blockDuration.value))
 
-  currentRule.setOnlyActiveUsage(trackActive.value)
-  currentRule.setEnableAllowance(enableAllowance.value)
-  currentRule.setDailyAllowance(parseInt(String(dailyAllowance.value), 10))
-  currentRule.setMaxAllowance(parseInt(String(maxAllowance.value), 10))
+  rule.setOnlyActiveUsage(trackActive.value)
+  rule.setEnableAllowance(enableAllowance.value)
+  rule.setDailyAllowance(parseInt(String(dailyAllowance.value), 10))
+  rule.setMaxAllowance(parseInt(String(maxAllowance.value), 10))
   updateSavable()
 
-  if (changedAllowance || !currentRule.saved) {
-    store.commit('resetAllowance', currentRule)
+  if (changedAllowance || !rule.saved) {
+    store.commit('resetAllowance', rule)
   }
 }
 
 function updateSavable (): void {
-  const rule = currentRule
+  const rule = currentRule.value
   let hasChanged = false
 
   if (rule instanceof TaskRule) {
@@ -268,8 +273,9 @@ onMounted(async () => {
   loadRule(props.rule)
 
   while (!destroyed) {
-    if (currentRule !== null) {
-      allowanceLeft.value = store.getters.getAllowanceLeft(currentRule.getID())
+    const rule = currentRule.value
+    if (rule !== null) {
+      allowanceLeft.value = store.getters.getAllowanceLeft(rule.getID())
     }
     await Misc.sleepAsync(250)
   }

@@ -101,6 +101,7 @@
     "@types/node": "^26.6.12",
     "babel-eslint": "8.2.6",
     "babel-loader": "9.2.1",
+    "buefy": "^0.8.20",
     "chai": "4.5.0",
     "chalk": "4.1.2",
     "copy-webpack-plugin": "11.0.0",

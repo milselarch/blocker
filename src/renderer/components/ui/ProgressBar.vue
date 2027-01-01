@@ -1,9 +1,12 @@
 <template>
-  <div class="progress-bar" :class="sizeClass">
-    <div class="progress-fill" :style="{ width: clamped + '%' }"></div>
-    <span v-if="showValue" class="progress-value">
-      <slot>{{ Math.round(clamped) }}%</slot>
-    </span>
+  <div class="progress-wrapper">
+    <progress
+      class="progress"
+      :class="[size, type]"
+      :max="max"
+      :value="value"
+    >{{ formatted }}</progress>
+    <p v-if="showValue" class="progress-value"><slot>{{ formatted }}</slot></p>
   </div>
 </template>
 
@@ -12,41 +15,20 @@ import { computed } from 'vue'
 
 const props = withDefaults(defineProps<{
   value?: number
-  size?: 'is-small' | 'is-medium' | 'is-large'
+  max?: number
+  size?: string
+  type?: string
   showValue?: boolean
 }>(), {
   value: 0,
-  size: 'is-medium',
+  max: 100,
+  size: undefined,
+  type: 'is-darkgrey',
   showValue: false
 })
 
-const clamped = computed(() => Math.max(0, Math.min(100, props.value)))
-const sizeClass = computed(() => `is-${props.size.replace('is-', '')}`)
+const formatted = computed(() => {
+  const rounded = Math.round(props.value * 100) / 100
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2)
+})
 </script>
-
-<style lang="scss" scoped>
-.progress-bar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  background-color: #dcdfe6;
-  overflow: hidden;
-
-  &.is-small { height: 0.5rem; }
-  &.is-medium { height: 1rem; }
-  &.is-large { height: 1.5rem; }
-}
-
-.progress-fill {
-  height: 100%;
-  background-color: #58b7ff;
-  transition: width 0.3s ease-out;
-}
-
-.progress-value {
-  position: absolute;
-  left: 0.5rem;
-  font-family: 'Inconsolata';
-  font-size: 0.8rem;
-}
-</style>

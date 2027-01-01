@@ -32,12 +32,11 @@ const emit = defineEmits<{
   (event: 'correctSyntax', valid: boolean): void
 }>()
 
-const MODES = ['text', 'wildcard', 'regex', 'none']
+const MODES = ['text', 'wildcard', 'regex']
 const MODE_LABELS: Record<string, string> = {
-  text: 'text',
-  wildcard: 'wildcard',
-  regex: 'regex',
-  none: 'off'
+  text: 'Tt',
+  wildcard: '/*',
+  regex: '.+'
 }
 
 const editMode = ref(props.mode || 'text')

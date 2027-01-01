@@ -2,42 +2,45 @@
   <div id="settings-view">
     <div id="holder">
       <div class="field">
-        <div class="control">
+        <div class="control has-icons-right is-clearfix">
           <input
             class="input"
-            type="password"
+            :type="passwordVisible ? 'text' : 'password'"
+            autocomplete="on"
             placeholder="Protect rules with password"
             v-model="password"
-          />
+          >
+          <span
+            class="icon is-right has-text-primary is-clickable"
+            @click="passwordVisible = !passwordVisible"
+          ><i class="fas fa-lg" :class="passwordVisible ? 'fa-eye-slash' : 'fa-eye'"></i></span>
         </div>
       </div>
 
       <button
-        class="button pw-button is-danger"
-        :disabled="set || password.length === 0"
+        type="button"
+        class="button pw-button is-danger is-fullwidth"
         :class="{ visible: !set }"
+        :disabled="set || password.length === 0"
         @click="setPassword()"
-      >
-        SET PASSWORD
-      </button>
+      ><span>SET PASSWORD</span></button>
 
       <button
-        class="button pw-button is-primary"
+        type="button"
+        class="button pw-button is-primary is-fullwidth"
         :class="{ visible: set }"
         @click="unsetPassword()"
-      >
-        UNSET PASSWORD
-      </button>
+      ><span>UNSET PASSWORD</span></button>
 
       <p id="hash">{{ hash }}</p>
 
       <div id="settings-box">
-        <div class="field audio-controls">
-          <button class="button audio-button is-primary" @click="toggleAudioPlayer()">
-            <font-awesome-icon
+        <div class="field audio-controls has-addons">
+          <button type="button" class="button audio-button is-primary" @click="toggleAudioPlayer()">
+            <span><font-awesome-icon
               :icon="playAudio ? 'volume-down' : 'volume-mute'"
               class="volume-down-icon large icon alt"
-            />
+            /></span>
           </button>
 
           <SliderInput
@@ -45,7 +48,6 @@
             :min="0"
             :max="100"
             @change="onAudioLevelUpdate"
-            @dragging="onAudioLevelUpdate"
           />
         </div>
 
@@ -72,6 +74,7 @@ import SliderInput from '@/components/ui/SliderInput.vue'
 const store = useStore()
 
 const password = ref('')
+const passwordVisible = ref(false)
 const killMultiMonitor = ref(false)
 const audioLevel = ref(0)
 const playAudio = ref(false)

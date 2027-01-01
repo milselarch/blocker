@@ -16,10 +16,16 @@
 
     <div class="time-range columns">
       <div id="left-timepicker" class="timepicker column">
-        <TimePicker label="Start Time" v-model="startTime" />
+        <div class="field">
+          <label class="label">Start Time</label>
+          <TimePicker v-model="startTime" />
+        </div>
       </div>
       <div id="right-timepicker" class="timepicker column">
-        <TimePicker label="End Time" v-model="endTime" />
+        <div class="field">
+          <label class="label">End Time</label>
+          <TimePicker v-model="endTime" />
+        </div>
       </div>
     </div>
   </div>

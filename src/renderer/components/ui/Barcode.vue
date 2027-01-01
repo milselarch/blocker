@@ -1,5 +1,5 @@
 <template>
-  <svg ref="svg" class="barcode"></svg>
+  <div id="barcode"><svg ref="svg"></svg></div>
 </template>
 
 <script setup lang="ts">

@@ -4,6 +4,7 @@
 
     <div class="detail-icons">
       <font-awesome-icon
+        :key="iconName"
         :icon="iconName"
         class="rule-icon large icon alt"
         :class="{ muted: !saved }"
@@ -14,13 +15,13 @@
         @click="unlock"
         icon="lock"
         class="lock lock-close icon alt"
-        :class="{ disabled: !isLocked, unlocking, invisible: hideLock }"
+        :class="{ disabled: !locked, unlocking, invisible: hideLock }"
       />
       <font-awesome-icon
         @click="lock"
         icon="lock-open"
         class="lock lock-open icon alt"
-        :class="{ disabled: isLocked }"
+        :class="{ disabled: locked }"
       />
 
       <font-awesome-icon
@@ -72,7 +73,7 @@ const emit = defineEmits<{ (event: 'delete-rule', rule: BaseRule): void }>()
 const store = useStore()
 
 const loading = ref(false)
-const locked = ref(false)
+const locked = ref(true)
 const unlocking = ref(false)
 const baseSavable = ref(false)
 const ruleSavable = ref(false)
@@ -108,13 +109,19 @@ const contentComponent = computed(() => {
   return component
 })
 
+// `:key="iconName"` on the icon element forces a remount when the icon name
+// changes: @fortawesome/vue-fontawesome 3 keeps rendering the first icon
+// otherwise (string `icon` props are not re-resolved on update).
 const iconName = computed(() => ICONS[ruleType.value as string] || 'question')
 
 const saved = computed(() => (props.rule === null ? false : props.rule.saved))
 
-const isLocked = computed<boolean>(() => (props.rule === null ? false : props.rule.locked))
+// `null` (not `false`) when no rule is selected, exactly like the vue 2 getter.
+const isLocked = computed<boolean | null>(() => (props.rule === null ? null : props.rule.locked))
 
-const hideLock = ref(false)
+const hasPassword = computed<boolean>(() => store.getters.hasPassword)
+
+const hideLock = computed<boolean>(() => hasPassword.value && isLocked.value === true)
 
 const savable = computed(() => (
   props.rule !== null &&
@@ -175,7 +182,7 @@ async function unlock (): Promise<void> {
 function loadRule (rule: BaseRule | null): void {
   if (rule === null) { return }
 
-  locked.value = isLocked.value
+  locked.value = isLocked.value === true
 
   const unlockWaits: Record<string, number> = store.getters.unlockWaits
   unlocking.value = Object.prototype.hasOwnProperty.call(unlockWaits, rule.ID)

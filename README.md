@@ -265,6 +265,23 @@ Two details worth knowing when touching the build:
   would `require('vue')` from node_modules and end up with a second Vue copy, which
   silently breaks `provide`/`inject` (the router views rendered nothing).
 
+Two gotchas found while matching the pre-port UI pixel for pixel:
+
+- `<font-awesome-icon :icon="stringName">` does **not** re-resolve when the prop
+  changes in `@fortawesome/vue-fontawesome` 3 — it keeps painting the first icon.
+  Icons whose name is dynamic carry `:key="iconName"` so Vue remounts them (see
+  `rules/RuleDetail.vue`).
+- `RuleDetail` mirrors the Vue 2 state machine exactly: `locked` is a local flag that
+  starts `true` and only follows the rule once one is selected, and `isLocked` is
+  `null` (not `false`) when there is no rule. `TaskRuleDetail` / `RemoteRuleDetail`
+  keep the active rule in a `shallowRef` so the allowance progress computeds update
+  when the rule arrives.
+
+The port was verified against the Vue 2 build with a DOM + pixel diff of every tab
+and of all four rule-detail panes (Programs, Rules-empty, Settings, the details and
+the add-rule dropdown come out byte-identical); `test/unit` and `test/e2e` cover the
+behaviour behind them.
+
 ---
 
 ## Toolchain

@@ -8,8 +8,8 @@
         playsinline
       ></video>
 
-      <button class="button is-primary go-back" @click="backPress()">
-        Go Back
+      <button type="button" class="button go-back is-primary" @click="backPress()">
+        <span>Go Back</span>
       </button>
 
       <p id="cam-error" v-show="cameraError">{{ cameraError }}</p>
@@ -45,22 +45,21 @@
         :display-value="false"
         :height="32"
         :width="barcodeWidth"
-        id="barcode"
       />
     </button>
 
-    <div class="allowance-wrapper field is-grouped is-grouped-multiline">
+    <div class="field allowance-wrapper is-grouped-multiline is-grouped">
       <div class="control">
         <div class="tags has-addons">
-          <span class="tag is-medium is-dark">daily</span>
-          <span class="tag is-medium is-info">{{ dailyAllowance }}</span>
+          <span class="tag is-dark is-medium"><span>daily</span></span>
+          <span class="tag tag is-info is-medium"><span>{{ dailyAllowance }}</span></span>
         </div>
       </div>
 
       <div class="control">
         <div class="tags has-addons">
-          <span class="tag is-medium is-dark">max</span>
-          <span class="tag is-medium is-info">{{ maxAllowance }}</span>
+          <span class="tag is-dark is-medium"><span>max</span></span>
+          <span class="tag tag is-info is-medium"><span>{{ maxAllowance }}</span></span>
         </div>
       </div>
     </div>
@@ -80,6 +79,7 @@
     <CheckboxButton
       id="usage-checkbox"
       v-model="trackActiveUsage"
+      type="is-info"
       :disabled="!enableAllowance"
       @update:model-value="changeCheckbox"
     >
@@ -91,7 +91,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useStore } from 'vuex'
 import jsQR from 'jsqr'
 import moment from 'moment'
@@ -144,7 +144,9 @@ const scanStatus = ref('')
 const scanstamp = ref('')
 const cameraEl = ref<HTMLVideoElement | null>(null)
 
-let currentRule: RemoteRule | null = null
+// shallowRef: the progress computeds below read it and must re-evaluate
+// once the rule arrives.
+const currentRule = shallowRef<RemoteRule | null>(null)
 let destroyed = false
 let scanLoopId: number | null = null
 let scanCanvas: HTMLCanvasElement | null = null
@@ -156,13 +158,15 @@ const savable = computed(() => ruleSavable.value || props.baseSavable)
 const inputInvalid = computed(() => !validDuration(blockDuration.value))
 
 const progressPercentage = computed(() => {
-  if (currentRule === null) { return 0 }
-  return (100 * allowanceLeft.value) / currentRule.maxAllowance
+  const rule = currentRule.value
+  if (rule === null) { return 0 }
+  return (100 * allowanceLeft.value) / rule.maxAllowance
 })
 
 const progressMessage = computed(() => {
-  if (currentRule === null) { return 'loading...' }
-  return `${Number.parseInt(String(allowanceLeft.value))} / ${currentRule.maxAllowance}`
+  const rule = currentRule.value
+  if (rule === null) { return 'loading...' }
+  return `${Number.parseInt(String(allowanceLeft.value))} / ${rule.maxAllowance}`
 })
 
 function validDuration (value: number | string | undefined): boolean {
@@ -363,20 +367,21 @@ async function handleScanContent (content: string): Promise<void> {
     return
   }
 
-  if (currentRule === null) {
+  const rule = currentRule.value
+  if (rule === null) {
     scanStatus.value = 'BAD RULE null'
     return
   }
 
-  if (!currentRule.saved) {
-    scanStatus.value = `RULE NOT SAVED ${currentRule.getID()}`
+  if (!rule.saved) {
+    scanStatus.value = `RULE NOT SAVED ${rule.getID()}`
     return
   }
 
   const [, reason] = await store.dispatch('addRemoteAllowance', {
     amount: (payload.minutes as number) * 60,
     timestamp: payload.stamp,
-    rule: currentRule
+    rule
   })
 
   scanStatus.value = reason
@@ -394,37 +399,38 @@ function loadRule (rule: RemoteRule | null): void {
   dailyAllowance.value = rule.dailyAllowance
   maxAllowance.value = rule.maxAllowance
   enableAllowance.value = rule.enableAllowance
-  currentRule = rule
+  currentRule.value = rule
   barcodeValue.value = rule.secret === null ? rule.makeSecret() : rule.secret
 }
 
 async function saveRule (): Promise<void> {
-  if (currentRule === null) { return }
+  const rule = currentRule.value
+  if (rule === null) { return }
 
-  const changedAllowance = currentRule.hasChanged({
+  const changedAllowance = rule.hasChanged({
     dailyAllowance: Number(dailyAllowance.value),
     enableAllowance: enableAllowance.value,
     maxAllowance: Number(maxAllowance.value)
   })
 
-  currentRule.setName(name.value, nameMode.value)
-  currentRule.setProgram(programName.value, programMode.value)
-  currentRule.setBlockDuration(Number(blockDuration.value))
+  rule.setName(name.value, nameMode.value)
+  rule.setProgram(programName.value, programMode.value)
+  rule.setBlockDuration(Number(blockDuration.value))
 
-  currentRule.setOnlyActiveUsage(trackActive.value)
-  currentRule.setEnableAllowance(enableAllowance.value)
-  currentRule.setDailyAllowance(parseInt(String(dailyAllowance.value), 10))
-  currentRule.setMaxAllowance(parseInt(String(maxAllowance.value), 10))
-  currentRule.setSecretCode(barcodeValue.value)
+  rule.setOnlyActiveUsage(trackActive.value)
+  rule.setEnableAllowance(enableAllowance.value)
+  rule.setDailyAllowance(parseInt(String(dailyAllowance.value), 10))
+  rule.setMaxAllowance(parseInt(String(maxAllowance.value), 10))
+  rule.setSecretCode(barcodeValue.value)
   updateSavable()
 
-  if (changedAllowance || !currentRule.saved) {
-    store.commit('resetAllowance', currentRule)
+  if (changedAllowance || !rule.saved) {
+    store.commit('resetAllowance', rule)
   }
 }
 
 function updateSavable (): void {
-  const rule = currentRule
+  const rule = currentRule.value
   let hasChanged = false
 
   if (rule instanceof RemoteRule) {
@@ -467,8 +473,9 @@ onMounted(async () => {
   loadRule(props.rule)
 
   while (!destroyed) {
-    if (currentRule !== null) {
-      allowanceLeft.value = store.getters.getAllowanceLeft(currentRule.getID())
+    const rule = currentRule.value
+    if (rule !== null) {
+      allowanceLeft.value = store.getters.getAllowanceLeft(rule.getID())
     }
     await Misc.sleepAsync(250)
   }

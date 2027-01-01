@@ -27,14 +27,16 @@
           <button class="button is-primary" id="add-button">➕</button>
         </template>
 
-        <button
+        <a
           v-for="option in RULE_OPTIONS"
           :key="option.type"
+          role="listitem"
+          tabindex="0"
           class="dropdown-item dropdown-option"
           @click="addRule(option.type)"
         >
           {{ option.label }}
-        </button>
+        </a>
       </DropdownMenu>
     </div>
   </div>

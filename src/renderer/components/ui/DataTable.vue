@@ -1,48 +1,55 @@
 <template>
-  <div class="data-table" :class="{ 'is-loading': loading }">
-    <table class="table is-fullwidth">
-      <thead>
-        <tr>
-          <th
-            v-for="column in columns"
-            :key="column.key"
-            :class="column.class"
-            :style="column.width ? { width: column.width } : undefined"
-            @click="column.sortable ? toggleSort(column.key) : undefined"
-          >
-            {{ column.label }}
-            <span v-if="column.sortable && sortKey === column.key" class="sort-marker">
-              {{ sortDirection === 'desc' ? '▾' : '▴' }}
-            </span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="(row, index) in sortedRows" :key="rowKey(row, index)">
-          <td v-for="column in columns" :key="column.key" :class="column.class">
-            <slot :name="`cell-${column.key}`" :row="row" :value="row[column.key]">
-              {{ row[column.key] }}
-            </slot>
-          </td>
-        </tr>
-        <tr v-if="sortedRows.length === 0 && !loading">
-          <td :colspan="columns.length" class="empty">
-            <slot name="empty">Nothing here yet.</slot>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+  <div class="b-table" :class="{ 'is-loading': loading }">
+    <div class="table-wrapper has-mobile-cards">
+      <table class="table">
+        <thead>
+          <tr>
+            <th
+              v-for="column in columns"
+              :key="column.key"
+              :class="headerClasses(column)"
+              @click="column.sortable ? toggleSort(column.key) : undefined"
+            >
+              <div class="th-wrap" :class="{ 'is-numeric': column.numeric }">
+                {{ column.label }}
+                <span
+                  v-if="column.sortable && sortKey === column.key"
+                  class="icon is-small"
+                  :class="sortDirection === 'desc' ? 'is-desc' : 'is-asc'"
+                ><i class="fas" :class="sortDirection === 'desc' ? 'fa-arrow-up' : 'fa-arrow-down'"></i></span>
+              </div>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(row, index) in sortedRows" :key="rowKey(row, index)">
+            <td
+              v-for="column in columns"
+              :key="column.key"
+              :data-label="column.label"
+              :class="[column.class, { 'has-text-right': column.numeric }]"
+            >
+              <slot :name="`cell-${column.key}`" :row="row" :value="row[column.key]">
+                {{ row[column.key] }}
+              </slot>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <LoadingOverlay :active="loading" />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import LoadingOverlay from './LoadingOverlay.vue'
 
 export interface TableColumn {
   key: string
   label: string
   class?: string
-  width?: string
   sortable?: boolean
   numeric?: boolean
 }
@@ -72,6 +79,13 @@ function toggleSort (key: string): void {
   sortDirection.value = 'desc'
 }
 
+function headerClasses (column: TableColumn): Record<string, boolean> {
+  return {
+    'is-sortable': column.sortable === true,
+    'is-current-sort': sortKey.value === column.key
+  }
+}
+
 const sortedRows = computed(() => {
   const key = sortKey.value
   if (key === null) { return props.rows }
@@ -93,31 +107,3 @@ function rowKey (row: Record<string, any>, index: number): string | number {
   return row.pid ?? row.ID ?? index
 }
 </script>
-
-<style lang="scss" scoped>
-.data-table {
-  position: relative;
-
-  &.is-loading {
-    opacity: 0.5;
-  }
-}
-
-th.sortable {
-  cursor: pointer;
-}
-
-th {
-  font-family: 'Abel';
-}
-
-.sort-marker {
-  margin-left: 0.25rem;
-}
-
-td.empty {
-  color: #999;
-  text-align: center;
-  padding: 1rem;
-}
-</style>

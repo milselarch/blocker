@@ -131,6 +131,9 @@ onBeforeUnmount(() => { destroyed = true })
 
   // Import Bulma and Buefy styles
   @import "~bulma";
+  // buefy is only used for its stylesheet (the components below are vue 3
+  // rewrites with the same markup), so it stays a dev dependency
+  @import "~buefy/src/scss/buefy";
 
   $progBarHeight: 8px;
 
