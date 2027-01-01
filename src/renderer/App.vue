@@ -180,6 +180,10 @@ onBeforeUnmount(() => { destroyed = true })
       flex-direction: column;
       height: 100vh;
 
+      & > div.tabs {
+        flex-shrink: 0;
+      }
+
       &.padded {
         padding-bottom: $progBarHeight;
       } &:not(.padded) {
