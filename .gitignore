@@ -16,3 +16,4 @@ blocker-linux-*
 blocker-mas-*
 blocker-win32-*
 test/e2e/screenshots
+.idea/
