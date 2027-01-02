@@ -38,6 +38,15 @@ const dismiss = toast.dismiss
     padding: 0.75em 1.5em;
     border-radius: 6px;
     box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+
+    // buefy 3 only styles toasts inside a `.notices` wrapper, so the colours
+    // come from the palette in App.vue directly (default: info)
+    background: var(--bulma-info);
+    color: var(--bulma-info-invert);
+
+    &.is-warning { background: var(--bulma-warning); color: var(--bulma-warning-invert); }
+    &.is-danger { background: var(--bulma-danger); color: var(--bulma-danger-invert); }
+    &.is-success { background: var(--bulma-success); color: var(--bulma-success-invert); }
   }
 
   .is-bottom {

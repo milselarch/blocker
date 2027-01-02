@@ -13,7 +13,12 @@
       <slot name="trigger" />
     </div>
 
-    <div class="background" :aria-hidden="!open" :style="{ display: open ? '' : 'none' }"></div>
+    <div
+      class="background"
+      :aria-hidden="!open"
+      :style="{ display: open ? '' : 'none' }"
+      @click="open = false"
+    ></div>
 
     <div
       class="dropdown-menu"

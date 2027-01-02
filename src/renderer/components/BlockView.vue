@@ -643,7 +643,6 @@ void props
 </script>
 
 <style lang="scss" scoped>
-@import "~bulma";
 @import "@/assets/scss/vars.scss";
 
 .invisible {

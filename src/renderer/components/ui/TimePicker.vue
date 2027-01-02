@@ -18,7 +18,12 @@
         </div>
       </div>
 
-      <div class="background" :aria-hidden="!open" :style="{ display: open ? '' : 'none' }"></div>
+      <div
+        class="background"
+        :aria-hidden="!open"
+        :style="{ display: open ? '' : 'none' }"
+        @click="open = false"
+      ></div>
       <div class="dropdown-menu" :aria-hidden="!open" :style="{ display: open ? '' : 'none' }">
         <div class="dropdown-content">
           <div custom class="card">
@@ -134,8 +139,13 @@ const faceNumbers = computed(() => {
 
 const faceValue = computed(() => (selectingHour.value ? hours.value : minutes.value))
 
-const faceMin = computed(() => 0)
-const faceMax = computed(() => (selectingHour.value ? 23 : 59))
+// mirrors buefy's Clockpicker: in the 12 hour format the hour face only spans the
+// current meridiem (12 numbers, 30 degrees apart) instead of all 24 hours
+const faceMin = computed(() => (selectingHour.value && meridian.value === 'PM' ? 12 : 0))
+const faceMax = computed(() => {
+  if (!selectingHour.value) { return 59 }
+  return meridian.value === 'AM' ? 11 : 23
+})
 const faceCount = computed(() => faceMax.value - faceMin.value + 1)
 const degreesPerUnit = computed(() => 360 / faceCount.value)
 const degrees = computed(() => (degreesPerUnit.value * Math.PI) / 180)

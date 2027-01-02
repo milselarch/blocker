@@ -224,8 +224,7 @@ src/main/index.dev.ts        dev-only entry (opens DevTools)
 src/renderer/main.ts         createApp(): fonts, router, store, mount
 src/renderer/App.vue         tab bar + block overlay wiring
 src/renderer/components/     views (Task/Rules/Settings), BlockView, rule cards+details
-src/renderer/components/ui/  the small Bulma based widget kit that replaced buefy
-src/renderer/assets/scss/buefy/  buefy 0.8.20 stylesheet, vendored (see its README)
+src/renderer/components/ui/  the small buefy-style widget kit (Vue 3 rewrites)
 src/renderer/components/rules/  rule classes (Base/Task/Time/Pomodoro/Remote), RuleMaker
 src/renderer/store/          vuex 4 modules + persist.ts (vuex-electron replacement)
 src/renderer/router/         vue-router 4 (hash history, three named views)
@@ -250,7 +249,7 @@ practice:
 | Vue 2.6 options API | Vue 3.5 + composition API, every component in `<script setup lang="ts">` |
 | Vuex 3 + `vuex-electron` | Vuex 4 modules in TS + `src/renderer/persist.ts`, which writes the *same* `userData/vuex.json` (`{ "state": { ... } }`) so existing rules load unchanged |
 | vue-router 3 (`new Router`) | vue-router 4 (`createRouter` + `createWebHashHistory`), the three views are rendered at once and toggled with `v-show` so their polling loops keep running |
-| buefy (Vue 2 only) | `src/renderer/components/ui/` — `DataTable`, `LoadingOverlay`, `ProgressBar`, `SwitchToggle`, `SliderInput`, `CheckboxInput`, `CheckboxButton`, `DropdownMenu`, `TimePicker`, `Barcode`, `CodeEditor`, `ToastHost` |
+| buefy 0.8 (Vue 2 only) | **buefy 3.5** (Vue 3) for the stylesheet + `src/renderer/components/ui/` — `DataTable`, `LoadingOverlay`, `ProgressBar`, `SwitchToggle`, `SliderInput`, `CheckboxInput`, `CheckboxButton`, `DropdownMenu`, `TimePicker`, `Barcode`, `CodeEditor`, `ToastHost` |
 | `vue-codemirror`, `vue-barcode` | thin wrappers around codeMirror 5 / JsBarcode (`ui/CodeEditor.vue`, `ui/Barcode.vue`) |
 | `vue-electron`, `$http` | dropped (`$http` was unused) |
 | plain JS + babel | TypeScript, checked by `vue-tsc --noEmit` (`npm run typecheck`) |
@@ -296,19 +295,42 @@ behaviour behind them.
 | typescript | 5.9 | types only; babel does the transforming, `vue-tsc` does the checking |
 | vue | 3.5 | composition API, runtime-only bundle |
 | vuex / vue-router | 4.x | vue-router uses hash history |
-| bulma | 0.7.5 | the CSS framework is unchanged; the buefy component layer is gone |
-| buefy (scss only) | 0.8.20 | **vendored** in `src/renderer/assets/scss/buefy/` — the npm package is gone (its `peerDependencies: vue ^2.5.18` breaks `npm ci`) |
+| buefy | 3.5.0 | Vue 3 build, used through `import 'buefy/dist/css/buefy.css'` in `main.ts` (it bundles bulma 1.0.4) |
+| sass | 1.43.4 | only compiles the components' own SCSS (`assets/scss/vars.scss`, SFC styles) |
 
-`bulma` and `sass` are still pinned so the compiled stylesheet keeps looking the same
-(a bulma 1.x upgrade restyles the whole app). See `overrides` in `package.json` for the
-patched transitive dev dependencies.
+`sass` stays pinned, and `overrides` in `package.json` pins the patched transitive dev
+dependencies. `package-lock.json` also carries electron-builder's Windows-only peer
+packages (`electron-winstaller`, `electron-builder-squirrel-windows`) — npm 11
+auto-installs peers, so they have to be in the lock or `npm ci` fails with
+"Missing from lock file".
 
-`npm ci` must stay clean: buefy was removed from `package.json` and its `src/scss/` was
-copied into the repo (see the README in that folder) because npm 11 refuses to resolve
-buefy 0.8 next to vue 3 (`ERESOLVE`, `peer vue@^2.5.18`). `package-lock.json` also
-carries electron-builder's Windows-only peer packages (`electron-winstaller`,
-`electron-builder-squirrel-windows`) — npm 11 auto-installs peers, so they have to be
-in the lock or `npm ci` fails with "Missing from lock file".
+### buefy 3 / bulma 1 theming
+
+The app is themed **through bulma 1's CSS custom properties** in the `:root` block at
+the end of `src/renderer/App.vue` (bulma 1 replaced its SCSS variables with CSS
+variables, and buefy's stylesheet is prebuilt). That block:
+
+- sets the palette from `assets/scss/vars.scss` (primary/link `#3d71ff`, info `#209cee`,
+  success `#23d160`, warning `#f7ba2a`, danger `#ff4949`, the neutral greys and
+  `--bulma-text: #4a4a4a`), both as `hsl` triplets (bulma derives hover/light/dark shades
+  from them) and as plain values;
+- restores bulma 0.7's geometry so the layout doesn't move: 4px radius, `#dbdbdb`
+  borders, 2.25em control height, the original control/button paddings, `html`
+  font-size 16px and the system font stack on controls;
+- puts back a handful of pre-upgrade details with plain rules below it: `justify-content:
+  flex-start` in `.b-table` header cells, the `.tags` bottom margin, the 700 label
+  weight, the white `.progress-value`, the checkbox outline colour and the dropdown
+  menu z-index (buefy 3's own rule for the mobile-modal dropdown is more specific).
+
+Two buefy 3 behaviours worth knowing:
+
+- `<b-dropdown>`/`b-clockpicker` render `.background` (a full-screen dim) and
+  `is-mobile-modal` turns the menu into a centred modal **below 1024px** — the app's
+  window is 1000px wide, so the dropdowns do use that modal presentation (as they did
+  with buefy 0.8) and the menu must stay above the dim (`z-index` rule in `App.vue`).
+- buefy 3's toasts/snackbars are styled under a `.notices` wrapper; the port renders
+  its own `.toast-container` (see `ui/ToastHost.vue`) and colours it with bulma's
+  `--bulma-*` variables.
 
 ---
 
